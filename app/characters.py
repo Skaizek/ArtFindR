@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import io
 import logging
+import re
 import shutil
 import time
 from pathlib import Path
@@ -618,6 +619,23 @@ def user_verdict(item_id: int, name: str, same: bool) -> None:
         db.refresh_fts(item_id)
 
 
+_COLOUR = (r"(?:(?:light|dark|pale|bright|deep|pastel|neon|golden|silver)[ -])?"
+           r"(?:red|crimson|scarlet|maroon|orange|yellow|gold|golden|green|teal|turquoise|cyan|blue|navy|azure|purple|"
+           r"violet|lilac|magenta|pink|rose|brown|tan|beige|cream|ivory|black|white|grey|gray|silver|ginger|amber)"
+           r"(?:ish)?(?:-(?:coloured|colored|tinted))?")
+_COLOUR_RUN = re.compile(rf"\b{_COLOUR}(?:\s*(?:,|and|/|-|&)\s*{_COLOUR})*\b", re.I)
+
+
+def shape_text(text: str) -> str:
+    """The description without colour words, to compare with sketches and lineart (which have no colours):
+    "black and white striped fur, blue eyes" -> "striped fur, eyes"."""
+    t = _COLOUR_RUN.sub("", text or "")
+    t = re.sub(r"\s+", " ", t)
+    t = re.sub(r"\s+([,.;])", r"\1", t)
+    t = re.sub(r"([,;])\s*(?=[,;])", "", t)
+    return t.strip(" ,;")
+
+
 # ------------------------------------------------------------------------------- scanning
 scans: dict[int, dict[str, Any]] = {}
 _scan_lock = threading.Lock()
@@ -638,16 +656,20 @@ def candidates(char_id: int, limit: int) -> list[int]:
             hists.append(np.frombuffer(imaging.color_hist(Image.open(p).convert("RGB")), dtype=np.float32))
     if hists:
         score += np.max(np.stack([np.minimum(c.color, h).sum(axis=1) for h in hists]), axis=0)
-    # description similarity (text embedding of what the AI saw in each drawing)
+    # description similarity (text embedding of what the AI saw in each drawing). Sketches are compared with the
+    # description without its colour words, since a pencil drawing's description has no colours to match.
+    shape_score = np.zeros(len(c.ids), dtype=np.float32)
     if len(c.emb_ids) and char.get("description"):
         try:
-            qv = ollama.embed([char["description"]])
+            texts = [char["description"], shape_text(char["description"]) or char["description"]]
+            qv = ollama.embed(texts)
             if qv is not None and qv.shape[1] == c.emb.shape[1]:
-                sims = c.emb @ qv[0]
+                sims, shape_sims = c.emb @ qv[0], c.emb @ qv[1]
                 for j, iid in enumerate(c.emb_ids):
                     k = c.pos.get(int(iid))
                     if k is not None:
                         score[k] += float(sims[j]) * 1.5
+                        shape_score[k] = float(shape_sims[j])
         except ollama.OllamaError:
             pass
     # picture likeness (if the picture model is set up): by far the best guide. Rank by it first, with the
@@ -661,6 +683,13 @@ def candidates(char_id: int, limit: int) -> list[int]:
         old_pct[order] = np.arange(len(score), dtype=np.float32) / max(1, len(score) - 1)
         img_pct = np.full(len(score), 0.5, np.float32)      # no vector yet: neutral
         rank = res["rank"]
+        # sketches are ranked by description against the other sketches only: next to coloured drawings their
+        # grey palette always scores low, which buried them
+        sk = np.array(sorted(k for k in (c.pos.get(int(i)) for i in res["low"] if int(i) not in res.get("blank", ()))
+                             if k is not None), dtype=np.int64)
+        if len(sk):
+            o = np.argsort(shape_score[sk])
+            old_pct[sk[o]] = np.arange(len(sk), dtype=np.float32) / max(1, len(sk) - 1)
         skip = np.zeros(len(score), bool)
         for j, iid in enumerate(res["ids"]):
             k = c.pos.get(int(iid))

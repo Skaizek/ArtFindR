@@ -51,15 +51,16 @@ def _char_profiles() -> list[dict[str, Any]]:
             p = characters.ref_path(c["id"], r["id"])
             if p.exists():
                 hists.append(np.frombuffer(imaging.color_hist(Image.open(p).convert("RGB")), dtype=np.float32))
-        emb = None
+        emb = shape_emb = None
         if c["description"]:
             try:
-                v = ollama.embed([c["description"]])
-                emb = v[0] if v is not None else None
+                v = ollama.embed([c["description"], characters.shape_text(c["description"]) or c["description"]])
+                if v is not None:
+                    emb, shape_emb = v[0], v[1]
             except ollama.OllamaError:
                 emb = None
         out.append({"id": c["id"], "name": c["name"], "description": c["description"] or "",
-                    "hists": hists, "emb": emb, "looks": looks.character_scores(c["id"])})
+                    "hists": hists, "emb": emb, "shape_emb": shape_emb, "looks": looks.character_scores(c["id"])})
     return out
 
 
@@ -94,10 +95,16 @@ def _likely(item_id: int, profiles: list[dict[str, Any]], k: int) -> list[dict[s
             scored.append((10.0 + pct, p))   # picture likeness ranks above the rough colour/description score
             continue
         s = 0.0
-        if col is not None and p["hists"]:
-            s += max(float(np.minimum(col, h).sum()) for h in p["hists"])
-        if emb is not None and p["emb"] is not None and len(p["emb"]) == len(emb):
-            s += 1.5 * float(emb @ p["emb"])
+        if sketch_pct:
+            # sketch: no palette to compare; the description without colour words
+            ref = p.get("shape_emb") if p.get("shape_emb") is not None else p["emb"]
+            if emb is not None and ref is not None and len(ref) == len(emb):
+                s += 1.5 * float(emb @ ref)
+        else:
+            if col is not None and p["hists"]:
+                s += max(float(np.minimum(col, h).sum()) for h in p["hists"])
+            if emb is not None and p["emb"] is not None and len(p["emb"]) == len(emb):
+                s += 1.5 * float(emb @ p["emb"])
         scored.append((s + (sketch_pct or 0.0), p))
     scored.sort(key=lambda t: -t[0])
     return [p for _, p in scored[:k]]

@@ -261,7 +261,8 @@ def _characters_block(characters: list[dict[str, str]]) -> str:
 
 
 SKETCH_NOTE = ("This drawing has almost no colour (pencil, ink, lineart or greyscale). Do not name any colours "
-               "of characters, fur, clothes or objects: describe shapes, lines and the drawing stage instead.\n")
+               "of characters, fur, clothes or objects: describe shapes, proportions, markings and the drawing stage "
+               "instead.\n")
 
 
 def caption_image(jpeg: bytes, characters: list[dict[str, str]] | None = None, path_hint: str = "",
@@ -270,12 +271,15 @@ def caption_image(jpeg: bytes, characters: list[dict[str, str]] | None = None, p
     from it into unrelated drawings (a "jester outfit" in thousands of descriptions, colours in pencil sketches).
     Characters are found by picture likeness and the side-by-side check against your references instead."""
     characters = characters or []
+    with_colours = "" if sketch else ", with their colours"
+    colour_tags = "" if sketch else "colours, "
+    sketch_note = SKETCH_NOTE if sketch else ""
     prompt = f"""You are cataloguing an artist's drawings so they can be found later by search.
 Look at the image and answer ONLY with JSON: {{"description": str, "tags": [str], "characters": [str]}}
 
-description: 2-4 plain sentences. Say who/what is shown, what they are DOING (pose, action, e.g. flying, running, sitting, holding X), objects they hold or wear, background/setting, mood, and the drawing stage (rough sketch, lineart, flat colors, fully rendered, painting) and style.
-tags: 10-25 short lowercase keywords (single words or 2-word phrases): actions, held objects, clothing, colors, species/creature type, setting, art stage, composition (portrait, full body, character sheet, comic page...).
-{SKETCH_NOTE if sketch else ""}{_characters_block(characters)}
+description: 3-5 plain sentences. Start with the figures: for each one, what kind of creature or person it is and its distinctive body features, described precisely: head and face shape, ears (size and shape, e.g. very large pointed ears), horns, hair or mane, wings, tail, body build, hands or paws, markings and patterns (stripes, spots, swirls), clothing and accessories (collars, scarves, jewellery, bells, emblems){with_colours}. Then what they are DOING (pose, action, e.g. flying, sitting, holding X), the background or setting, and the drawing stage (rough sketch, lineart, flat colours, fully rendered, painting). Mood and style: a few words at most. Describe only what you can see; don't guess names or hidden details.
+tags: 10-25 short lowercase keywords (single words or 2-word phrases): creature type, body features (e.g. large ears, curved horns, bat wings, striped tail), clothing and accessories, {colour_tags}actions, held objects, setting, art stage, composition (portrait, full body, character sheet, comic page...).
+{sketch_note}{_characters_block(characters)}
 File name hint (may be meaningless): {path_hint}"""
     raw = _chat(prompt, [jpeg], CAPTION_SCHEMA)
     data = _parse_json(raw)
