@@ -7,7 +7,7 @@ learns your **original characters** and finds them across your whole library.
 Runs on your own hardware with [Ollama](https://ollama.com). Nothing leaves your network, and your drawings are
 mounted **read-only**: the app never changes them.
 
-![Drawings](docs/screenshots/drawings.png)
+![Drawings](docs/screenshots/home.png)
 
 > Personal project, shared as-is under the [MIT license](LICENSE). Issues and pull requests are welcome; no
 > guarantees. Builds on libsai, openpsd and clip_to_psd: see [THIRD_PARTY.md](THIRD_PARTY.md).
@@ -25,13 +25,13 @@ mounted **read-only**: the app never changes them.
   copy of the same drawing.
 - **Built for big libraries:** tested with 120,000+ drawings and layers, on HDDs too.
 
-| Search by words, with "Maybe" suggestions | Search by picture |
+| Search by words, with "Maybe" suggestions | Search by picture: a photo of an old sketch… |
 |---|---|
-| ![Text search](docs/screenshots/text_search.png) | ![Picture search](docs/screenshots/picture_search.png) |
+| ![Text search](docs/screenshots/search_words.png) | ![Picture search](docs/screenshots/search_picture.png) |
 
-| Drawing details | Your characters |
+| …found on a hidden layer of a PSD | Your characters |
 |---|---|
-| ![Viewer](docs/screenshots/viewer.png) | ![Characters](docs/screenshots/characters.png) |
+| ![Found in a layer](docs/screenshots/found_in_layer.png) | ![Characters](docs/screenshots/my_characters.png) |
 
 ## Install
 
@@ -84,7 +84,7 @@ no. Your ✓/✕ answers are always final. `tools/check_benchmark.py` measures h
 Most settings live on the **Settings** page, grouped and foldable: Ollama address, the models, AI requests at the
 same time, picture sizes, rescan interval, character thresholds. Values set there win over environment variables.
 
-![Settings](docs/screenshots/settings.png)
+![Settings](docs/screenshots/settings_page.png)
 
 The main environment variables (all optional; see the [guide](docs/GUIDE.md) for the full list):
 
