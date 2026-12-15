@@ -20,20 +20,43 @@ A private, local "Google Images" for your own art folder. Runs in Docker and tal
   previews (640 px). Delete `./cache` at any time to start over.
 - The model only ever sees the small previews, which are also kept in RAM (LRU) to feed it quickly.
 
-## Setup
+## Install
 
-1. Install **Docker** (Docker Desktop on Windows/macOS) and **Ollama**.
-2. Pull the models:
-   ```bash
-   ollama pull qwen3.5:2b            # vision model: describes your drawings (fits a 4 GB GPU)
-   ollama pull qwen3-embedding:0.6b  # small text model: "meaning" search (optional but recommended)
-   ```
-3. Copy `.env.example` to `.env` and set `DRAWINGS_DIR` to your art folder, e.g. `DRAWINGS_DIR=D:/Art`.
-4. Start it:
-   ```bash
-   docker compose up -d --build
-   ```
-5. Open **http://localhost:8000**.
+You need **Docker** (Docker Desktop on Windows/macOS) and **Ollama** on a computer with a GPU (it can be a different
+computer; set `OLLAMA_HOST=0.0.0.0` there so the app can reach it). Pull the models on the Ollama computer:
+```bash
+ollama pull qwen3.5:2b                               # describes your drawings (fits a 4 GB GPU)
+ollama pull qwen3.5:4b                               # character checks (choose it in Settings; also fits 4 GB)
+ollama pull qwen3-embedding:0.6b                     # "meaning" search (optional but recommended)
+ollama pull embeddinggemma-2:440m-q8_0-text-vision   # picture likeness for finding characters
+```
+
+Then pick one of the two ways:
+
+### Option A: the ready-made image from Docker Hub (easiest)
+
+The image is published as [`skaizek/artfindr`](https://hub.docker.com/r/skaizek/artfindr):
+```bash
+docker run -d --name artfindr -p 8765:8000 \
+  -v /path/to/your/art:/drawings/art:ro \
+  -v /path/to/artfindr-cache:/cache \
+  -e OLLAMA_URL=http://192.168.1.50:11434 \
+  -e HOST_PATH_MAP_ART='/drawings/art=D:\Art' \
+  skaizek/artfindr:<version>
+```
+Use a tag listed on the [Docker Hub tags page](https://hub.docker.com/r/skaizek/artfindr/tags). Open
+**http://localhost:8765**. On TrueNAS, use the same image in a Custom App (see *TrueNAS SCALE* below).
+
+### Option B: build it yourself
+
+```bash
+git clone https://github.com/Skaizek/ArtFindR.git
+cd ArtFindR
+cp .env.example .env          # then set DRAWINGS_DIR to your art folder, e.g. DRAWINGS_DIR=D:/Art, and OLLAMA_URL
+docker compose up -d --build
+```
+Open **http://localhost:8000**. To build an image for another machine (e.g. a NAS), see
+*Docker Hub (build on your PC, install on TrueNAS)* below.
 
 Indexing happens in the background: every file gets thumbnails and fingerprints (fast, so picture search and
 file-name search work almost right away). **AI descriptions are manual by default**: press **Describe all now**
