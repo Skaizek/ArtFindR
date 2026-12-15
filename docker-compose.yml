@@ -1,0 +1,52 @@
+services:
+  artfindr:
+    build: .
+    container_name: artfindr
+    restart: unless-stopped
+    ports:
+      - "${PORT:-8000}:8000"
+    environment:
+      OLLAMA_URL: ${OLLAMA_URL:-http://host.docker.internal:11434}
+      VISION_MODEL: ${VISION_MODEL:-qwen3.5:2b}
+      EMBED_MODEL: ${EMBED_MODEL:-qwen3-embedding:0.6b}
+      IMAGE_EMBED_MODEL: ${IMAGE_EMBED_MODEL-embeddinggemma-2:440m-q8_0-text-vision}
+      LLM_IMAGE_SIZE: ${LLM_IMAGE_SIZE:-640}
+      INDEX_PSD_LAYERS: ${INDEX_PSD_LAYERS:-true}
+      RESCAN_MINUTES: ${RESCAN_MINUTES:-30}
+      # How paths are SHOWN in the UI, so you can paste them into Explorer/Photoshop.
+      # Default: the same as DRAWINGS_DIR. On a NAS use your share, e.g. \\truenas\Art
+      HOST_PATH_MAP: /drawings=${SHOW_PATHS_AS:-${DRAWINGS_DIR}}
+    volumes:
+      # :ro = read-only. The app physically cannot change, move or delete your drawings.
+      - ${DRAWINGS_DIR:?Set DRAWINGS_DIR in .env}:/drawings:ro
+      # the app's own cache: database, thumbnails, previews (host folder, must be writable)
+      - ${CACHE_DIR:-./cache}:/cache
+    extra_hosts:
+      - "host.docker.internal:host-gateway"   # lets the container reach Ollama running on your PC
+    read_only: true          # container filesystem is read-only too, except /cache and /tmp
+    tmpfs:
+      - /tmp
+    user: "${UID:-1000}:${GID:-1000}"
+
+  # Optional: run Ollama in Docker as well ->  docker compose --profile ollama up -d
+  # then set OLLAMA_URL=http://ollama:11434 in .env
+  ollama:
+    image: ollama/ollama:latest
+    profiles: ["ollama"]
+    container_name: artfindr-ollama
+    restart: unless-stopped
+    volumes:
+      - ollama:/root/.ollama
+    ports:
+      - "11434:11434"
+    # NVIDIA GPU (needs nvidia-container-toolkit). Remove this block for CPU only.
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]
+
+volumes:
+  ollama:

@@ -1,0 +1,6 @@
+# the app's own data (database, thumbnails, settings) — never commit
+cache/*
+!cache/.gitignore
+.env
+__pycache__/
+*.pyc

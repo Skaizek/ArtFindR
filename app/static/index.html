@@ -1,0 +1,285 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>ArtFindR</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='%230b57d0' d='M7 14c-1.66 0-3 1.34-3 3 0 1.31-1.16 2-2 2 .92 1.22 2.49 2 4 2 2.21 0 4-1.79 4-4 0-1.66-1.34-3-3-3zm13.71-9.37-1.34-1.34a.996.996 0 0 0-1.41 0L9 12.25 11.75 15l8.96-8.96a.996.996 0 0 0 0-1.41z'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+
+<header class="topbar">
+  <button class="icon-btn only-mobile" id="menuBtn" aria-label="Menu"><i data-i="menu"></i></button>
+  <a class="logo" href="#" onclick="showTab('search');showRecent();return false">
+    <span class="logo-mark"><i data-i="brush"></i></span>
+    <span class="logo-text">Art<b>FindR</b></span>
+  </a>
+
+  <form id="searchForm" class="search" autocomplete="off" role="search">
+    <span class="search-lead"><i data-i="search"></i></span>
+    <input id="q" type="search" placeholder="Search your drawings" aria-label="Search">
+    <button type="button" class="icon-btn" id="clearBtn" aria-label="Clear" hidden><i data-i="close"></i></button>
+    <label class="icon-btn lens" title="Search by image — or paste a screenshot with Ctrl+V" aria-label="Search by image">
+      <input id="imgInput" type="file" accept="image/*" hidden><i data-i="camera"></i>
+    </label>
+  </form>
+
+  <div class="top-actions">
+    <button class="icon-btn" id="statusBtn" title="Index status" onclick="showTab('status')"><i data-i="info"></i><span class="dot" id="statusDot"></span></button>
+  </div>
+  <div class="progress" id="topProgress" hidden><i></i></div>
+</header>
+
+<nav class="drawer" id="drawer">
+  <button class="nav-item active" data-tab="search"><i data-i="photos"></i><span>Drawings</span></button>
+  <button class="nav-item" data-tab="characters"><i data-i="person"></i><span>My characters</span></button>
+  <button class="nav-item" data-tab="status"><i data-i="storage"></i><span>Index</span></button>
+  <button class="nav-item" data-tab="settings"><i data-i="settings"></i><span>Settings</span></button>
+
+  <div class="drawer-status" id="drawerStatus"></div>
+</nav>
+<div class="scrim" id="scrim"></div>
+
+<main>
+  <div id="banner"></div>
+
+  <section id="tab-search">
+    <div class="chips" id="filterChips">
+      <button class="chip filter" data-opt="layered" title="Only PSD, CLIP, KRA… source files"><i data-i="check"></i><i data-i="layers"></i>Source files only</button>
+      <button class="chip filter" data-opt="rerank" title="The vision model double-checks the top 12 results (slower)"><i data-i="check"></i><i data-i="sparkle"></i>AI double-check</button>
+      <button class="chip filter" data-opt="describe" title="When searching by image: also find drawings with similar content"><i data-i="check"></i><i data-i="camera"></i>Image: similar content too</button>
+    </div>
+
+    <div class="results-head">
+      <div id="queryImage"></div>
+      <div id="queryInfo"></div>
+    </div>
+    <div id="results" class="grid"></div>
+    <div id="more" class="more"><span class="spinner" id="moreSpin" hidden></span></div>
+
+    <h2 class="section-title" id="similarTitle" hidden>Drawings with similar content</h2>
+    <div id="similar" class="grid"></div>
+  </section>
+
+  <section id="tab-characters" hidden>
+    <h1 class="page-title">My characters</h1>
+    <div class="banner info" id="buildHint"><i data-i="sparkle"></i><div class="grow">Added all your characters? <b>Build everything</b>
+      describes your drawings and looks for every character in one run.</div>
+      <button class="btn filled" onclick="showTab('status')">Open</button></div>
+    <p class="supporting">Add reference images of each OC (a character sheet works best), or type a name into
+      <b>Characters in this drawing</b> on any drawing and it appears here. Then <b>Describe from images</b> writes the
+      description for you, and <b>Find more</b> looks for the character in your drawings (no need to re-describe anything).
+      Found drawings can become references with <b>Fill from found drawings</b>.</p>
+
+    <div id="charList" class="char-grid"></div>
+    <button class="fab" id="addCharFab" title="Add a character"><i data-i="add"></i><span>Add a character</span></button>
+  </section>
+
+  <section id="tab-status" hidden>
+    <h1 class="page-title">Index</h1>
+    <div class="card build" id="buildCard">
+      <div class="build-head">
+        <div class="build-ic"><i data-i="sparkle"></i></div>
+        <div class="grow"><div class="s-title">Build everything</div>
+          <div class="s-sub">One pass over your whole library: describes every drawing that isn't described yet and checks it
+            against all your characters right away. Run it once, after adding your characters, instead of
+            <b>Find more</b> for each one. You can stop at any time: starting again continues where it stopped.</div></div>
+      </div>
+      <div id="buildBody"></div>
+    </div>
+    <div id="statusCards" class="stat-grid"></div>
+    <div class="card outlined" id="statusDetail"></div>
+    <div class="row wrap actions">
+      <button class="btn filled" id="describeBtn"><i data-i="sparkle"></i>Describe all now</button>
+      <button class="btn tonal" onclick="act('/api/rescan','Rescan started')"><i data-i="refresh"></i>Rescan folders</button>
+      <button class="btn outlined" onclick="act('/api/ai/retry-errors','Retrying failed drawings')"><i data-i="refresh"></i>Retry failed</button>
+      <button class="btn outlined danger" onclick="if(confirm('Throw away all AI descriptions and describe every drawing again? This can take hours.'))act('/api/ai/recaption-all','Queued all drawings')"><i data-i="sparkle"></i>Re-describe everything</button>
+    </div>
+  </section>
+  <section id="tab-settings" hidden>
+    <h1 class="page-title">Settings</h1>
+    <details class="set-group" data-group="general" open>
+      <summary>General</summary>
+    <div class="card outlined settings">
+      <label class="setting">
+        <div><div class="s-title">Describe new drawings automatically</div>
+          <div class="s-sub">When on, the AI describes every new or changed drawing in the background. When off, drawings are
+            only described when you press <b>Describe all now</b> (Index page) or <b>Describe now</b> on a drawing.
+            Picture search and file-name search work either way.</div></div>
+        <input type="checkbox" class="switch" id="setAuto">
+      </label>
+      <label class="setting">
+        <div><div class="s-title">Index layers (PSD, SAI, SAI 2, Clip Studio, GIMP)</div>
+          <div class="s-sub">Every painted layer is indexed for <b>picture search</b>, so a drawing that lives on one layer of a
+            sketchbook file is found. Results always show the whole file, with the layer name. Layers are never described by
+            the AI and never used for character checks. Changing this re-reads your PSD, SAI, Clip Studio and GIMP files
+            (descriptions and tags are kept).</div></div>
+        <input type="checkbox" class="switch" id="setLayers">
+      </label>
+      <label class="setting">
+        <div><div class="s-title">Write character descriptions automatically</div>
+          <div class="s-sub">A character that has references but no description (⚠) gets one written by the AI. You can still edit it.</div></div>
+        <input type="checkbox" class="switch" id="setProfile">
+      </label>
+      <div class="setting">
+        <div><div class="s-title">Look for new and changed files every (minutes)</div>
+          <div class="s-sub">How often your drawings folders are scanned. 0 = only when you press Rescan. Scanning only compares dates and sizes, it doesn't re-read unchanged files.</div></div>
+        <input type="number" id="setRescan" min="0" max="10080" class="num">
+      </div>
+      <div class="setting">
+        <div><div class="s-title">Files read at the same time</div>
+          <div class="s-sub">Reading big PSD/SAI/Clip files uses CPU and up to ~1 GB RAM each. 0 = automatic (CPU cores − 1, at most 4).</div></div>
+        <input type="number" id="setWorkers" min="0" max="16" class="num">
+      </div>
+    </div>
+    </details>
+    <details class="set-group" data-group="ollama" open>
+      <summary>Ollama and AI models</summary>
+    <div class="card outlined settings">
+      <div class="setting">
+        <div><div class="s-title">Ollama address</div>
+          <div class="s-sub">Where Ollama runs, e.g. <code>http://192.168.1.50:11434</code> (a plain IP works too). Changes immediately; the status on the Index page shows whether it's reachable. Empty = the <code>OLLAMA_URL</code> app setting.</div></div>
+        <input id="setOllamaUrl" class="num wide" placeholder="http://192.168.1.50:11434">
+      </div>
+      <div class="setting">
+        <div><div class="s-title">Model for describing drawings</div>
+          <div class="s-sub">Writes the AI descriptions of your drawings. Empty = the <code>VISION_MODEL</code> app setting.</div></div>
+        <input id="setVisionModel" class="num wide" list="modelList" placeholder="qwen3.5:2b">
+      </div>
+      <div class="setting">
+        <div><div class="s-title">Model for character checks</div>
+          <div class="s-sub">Which Ollama model compares drawings with your characters. Empty = the same as the vision model.
+            In tests on your characters <code>qwen3.5:4b</code> found far more real matches with almost no wrong ones than
+            <code>qwen3.5:2b</code>; it fits a 4 GB card. Pull it on every Ollama computer you use.</div></div>
+        <input id="setCheckModel" class="num wide" list="modelList" placeholder="same as vision model">
+      </div>
+      <div class="setting">
+        <div><div class="s-title">Text embedding model (meaning search)</div>
+          <div class="s-sub">Turns descriptions into vectors so searching finds drawings by meaning. Changing it re-makes those vectors in the background. Empty = keyword search only.</div></div>
+        <div class="combo"><input id="setEmbedModel" class="num wide" list="modelList" placeholder="off"><label class="check"><input type="checkbox" id="setEmbedCpu"> run on CPU</label></div>
+      </div>
+      <div class="setting">
+        <div><div class="s-title">Picture model (picture likeness)</div>
+          <div class="s-sub">Compares how drawings look with your characters' references. Changing it re-makes the picture vectors (quick). Empty = off.</div></div>
+        <input id="setImageModel" class="num wide" list="modelList" placeholder="off">
+      </div>
+      <div class="setting">
+        <div><div class="s-title">AI requests at the same time</div>
+          <div class="s-sub">1 for small graphics cards (4 GB, e.g. GTX 970). 3–4 for big ones (10 GB+, e.g. RTX 3080): roughly
+            1.5–2.5× faster. On the Ollama computer set <code>OLLAMA_NUM_PARALLEL</code> to at least the same number.
+            Applies within a few seconds, no restart needed.</div></div>
+        <input type="number" id="setParallel" min="1" max="8" class="num">
+      </div>
+      <div class="setting">
+        <div><div class="s-title">Picture size for character checks (px per side)</div>
+          <div class="s-sub">How big the reference and the drawing are shown to the AI. 512 found clearly more than 384 in
+            tests, 768 a little more again but each check takes ~25 % longer.</div></div>
+        <input type="number" id="setCheckSize" min="256" max="1024" step="128" class="num">
+      </div>
+      <div class="setting">
+        <div><div class="s-title">Preview size for the AI (px)</div>
+          <div class="s-sub">The size of the previews the AI describes. Bigger = more detail, slower and more GPU memory. Applies to drawings read from now on.</div></div>
+        <input type="number" id="setLlmSize" min="256" max="1536" step="64" class="num">
+      </div>
+    </div>
+    </details>
+    <details class="set-group" data-group="chars" open>
+      <summary>My characters</summary>
+    <div class="card outlined settings">
+      <label class="setting">
+        <div><div class="s-title">Check new and changed drawings for my characters</div>
+          <div class="s-sub">When a drawing is added or changed, the app picks the (up to) 2 characters it looks most like and
+            asks the AI about them: found ones are tagged, unsure ones appear under “Maybe …?”. Drawings that look like
+            none of your characters cost nothing.</div></div>
+        <input type="checkbox" class="switch" id="setAutoCheck">
+      </label>
+      <div class="setting">
+        <div><div class="s-title">Automatic references per character</div>
+          <div class="s-sub">How many confirmed drawings <b>Fill from found drawings</b> copies into a character's references.
+            References you add yourself take their places (limit 5, you add 2: 3 automatic) and have no limit.</div></div>
+        <input type="number" id="setRefs" min="0" max="50" class="num">
+      </div>
+      <label class="setting">
+        <div><div class="s-title">Add found drawings to references automatically</div>
+          <div class="s-sub">After <b>Find more</b> or <b>Build everything</b>, and when you confirm a drawing (✓, or typing the name on it),
+            the best found drawings fill the automatic reference places. No AI needed, it's instant.</div></div>
+        <input type="checkbox" class="switch" id="setFill">
+      </label>
+      <div class="setting">
+        <div><div class="s-title">Skip drawings that look least like a character (%)</div>
+          <div class="s-sub">With the picture model (<code>IMAGE_EMBED_MODEL</code>) every drawing gets a look-alike score for each
+            character. Drawings in the bottom part of that list are never sent to the AI for that character, and an AI
+            "I see her here" on such a drawing isn't believed. 50 % halves the work; lower it if drawings of a character
+            are missed (very different styles or colours), 0 checks everything. Your own ✓/✕ always count.</div></div>
+        <input type="number" id="setSkip" min="0" max="90" class="num">
+      </div>
+      <div class="setting">
+        <div><div class="s-title">Probability needed for “found” (%)</div>
+          <div class="s-sub">Every character check gives a real probability (how likely the model found “same character”).
+            From this value the drawing counts as found; from 50 % up to it, it's <b>unsure</b>: not tagged, but shown first
+            under “Maybe …?” with its percentage for your ✓/✕. In tests 90 % found 49 of 66 real matches with 3 wrong of 70;
+            lower finds more but tags more wrongly. Applies to new checks.</div></div>
+        <input type="number" id="setFound" min="50" max="99" step="5" class="num">
+      </div>
+    </div>
+    </details>
+    <datalist id="modelList"></datalist>
+  </section>
+</main>
+
+<div id="dropzone" hidden>
+  <div class="drop-card"><i data-i="camera"></i><div>Drop an image to find where it lives</div></div>
+</div>
+
+<dialog id="detail" class="viewer">
+  <div class="viewer-stage">
+    <button class="icon-btn on-dark viewer-close" onclick="detail.close()" aria-label="Close"><i data-i="close"></i></button>
+    <img id="dImg" alt="">
+  </div>
+  <aside class="viewer-info" id="dInfo"></aside>
+</dialog>
+
+<dialog id="charDlg" class="sheet char-sheet">
+    <form id="charForm" class="form" method="dialog">
+      <div class="form-title" id="charFormTitle">Add a character</div>
+      <div class="two">
+        <div class="field"><input name="name" id="cName" placeholder=" " required><label for="cName">Name</label></div>
+        <div class="field"><input name="aliases" id="cAliases" placeholder=" "><label for="cAliases">Aliases, e.g. MyOC (optional)</label></div>
+      </div>
+
+      <div>
+        <div class="sub-title">Reference images</div>
+        <div class="hint">Character sheets, turnarounds or typical drawings: clear, full body if possible.
+          You can also paste (Ctrl+V) or drop images here, or use “Use as reference” on any drawing.</div>
+        <div class="ref-strip" id="refStrip"></div>
+        <div class="row wrap" style="margin-top:10px"><button type="button" class="btn outlined sm" id="fillBtn" hidden></button>
+          <span class="hint" style="margin:0">★ = main reference: drawings are compared side by side against it. Pick a clear full-body one.</span></div>
+      </div>
+
+      <div class="build-row">
+        <div class="field grow"><input name="notes" id="cNotes" placeholder=" "><label for="cNotes">Hints for the AI (optional), e.g. “the scarf is always green”</label></div>
+        <button type="button" class="btn tonal" id="buildBtn"><i data-i="sparkle"></i>Describe from images</button>
+      </div>
+      <div class="ai-note" id="buildStatus" hidden></div>
+
+      <div class="field"><textarea name="description" id="cDesc" rows="3" placeholder=" "></textarea><label for="cDesc">Description used for recognition (edit freely)</label></div>
+      <div class="hint" id="cFeatures" hidden></div>
+      <div class="row end">
+        <button type="button" class="btn text" id="charCancel">Cancel</button>
+        <button type="submit" class="btn filled"><i data-i="check"></i>Save</button>
+      </div>
+    </form>
+</dialog>
+<dialog id="errDialog" class="sheet">
+  <div class="sheet-head"><h2>Unreadable files</h2><button class="icon-btn" onclick="this.closest('dialog').close()" title="Close">✕</button></div>
+  <p class="muted" id="errIntro"></p>
+  <div id="errList" class="err-list"></div>
+  <div class="sheet-actions"><button class="btn tonal" id="errRetry">Try them all again</button></div>
+</dialog>
+<dialog class="lightbox" id="lightbox" onclick="this.close()"><img id="lbImg" alt=""></dialog>
+<div id="snackbar" role="status"></div>
+<script src="/static/app.js"></script>
+</body>
+</html>

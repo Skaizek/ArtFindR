@@ -1,0 +1,69 @@
+diff --git a/include/openpsd/psd_types.h b/include/openpsd/psd_types.h
+index 8a2170b..e76e6b0 100644
+--- a/include/openpsd/psd_types.h
++++ b/include/openpsd/psd_types.h
+@@ -20,6 +20,7 @@
+ 
+ #include <stdint.h>
+ #include <stdbool.h>
++#include <stddef.h>
+ 
+ /**
+  * @brief Boolean type for API returns (compatibility with C89)
+diff --git a/src/psd_context.c b/src/psd_context.c
+index 2fac3c3..c6d607d 100644
+--- a/src/psd_context.c
++++ b/src/psd_context.c
+@@ -38,6 +38,9 @@
+ 
+ #include <stdio.h>
+ 
++/* ArtFindR patch: when set, layer channel payloads are skipped during parsing (see file_offset). */
++int openpsd_defer_layer_pixels = 0;
++
+ /* Forward declarations for parsing functions */
+ static psd_status_t psd_parse_composite_image(psd_stream_t *stream,
+                                               psd_document_t *doc);
+@@ -1375,6 +1378,18 @@ static psd_status_t psd_parse_layer_info(psd_stream_t *stream, psd_document_t *d
+                 channel->compressed_length = data_length;
+             }
+ 
++            if (openpsd_defer_layer_pixels) {
++                /* ArtFindR: don't keep every layer's pixels in memory; remember where they are and
++                 * let the caller read one layer at a time from the file. */
++                channel->file_offset = psd_stream_tell(stream);
++                channel->compressed_data = NULL;
++                if (psd_stream_seek(stream, channel->file_offset + (int64_t)data_length) < 0) {
++                    status = PSD_ERR_STREAM_EOF;
++                    goto error;
++                }
++                continue;
++            }
++
+             /* Allocate buffer for compressed data */
+             channel->compressed_data = (uint8_t *)psd_alloc_malloc(doc->allocator, data_length);
+             if (!channel->compressed_data) {
+@@ -1573,6 +1588,11 @@ PSD_API psd_document_t *psd_parse_ex(psd_stream_t *stream,
+ 
+     /* Parse composite image data section */
+     status = psd_parse_composite_image(stream, doc);
++    if (status != PSD_OK && openpsd_defer_layer_pixels) {
++        /* ArtFindR: the merged picture is optional for us (it can be rebuilt from the layers) */
++        doc->composite.data = NULL;
++        status = PSD_OK;
++    }
+     if (status != PSD_OK) {
+         /* If we hit EOF, stream error, or unsupported compression, composite
+          * data is optional - don't fail */
+diff --git a/src/psd_layer_channel.h b/src/psd_layer_channel.h
+index ff8d9fe..27932ea 100644
+--- a/src/psd_layer_channel.h
++++ b/src/psd_layer_channel.h
+@@ -34,6 +34,7 @@ typedef struct {
+     uint8_t compression;          /**< Compression type: 0=RAW, 1=RLE, 2=ZIP, 3=ZIP+pred */
+     uint64_t compressed_length;   /**< Length of compressed data */
+     uint8_t *compressed_data;     /**< Compressed/raw pixel data (owned by allocator) */
++    int64_t file_offset;          /**< Where the payload starts in the file (deferred mode) */
+     
+     /* Decoded data (lazy) */
+     uint8_t *decoded_data;        /**< Decoded pixel data (NULL until decoded, owned by allocator) */
