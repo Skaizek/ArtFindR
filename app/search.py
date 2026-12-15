@@ -766,8 +766,7 @@ def image_search(data: bytes, limit: int = 40, describe: bool = False) -> dict[s
     caption = None
     if describe:
         try:
-            cap = ollama.caption_image(imaging.encode_jpeg(img, settings.llm_image_size),
-                                       [dict(r) for r in db.q("SELECT name, aliases, description FROM characters")])
+            cap = ollama.caption_image(imaging.encode_jpeg(img, settings.llm_image_size))
             caption = cap
             q = cap["description"] + " " + " ".join(cap["tags"]) + " " + " ".join(cap["characters"])
             seen = {r["item_id"] for r in results}

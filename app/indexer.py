@@ -427,14 +427,23 @@ def caption_item(item_id: int) -> None:
     hint = Path(row["path"]).name + (f" / layer: {row['layer_name']}" if row["layer_name"] else "")
     state.captioning_item = item_id
     try:
-        cap = ollama.caption_image(img, characters(), hint)
-        # the model's character guesses get a side-by-side check against your reference images;
-        # your own earlier "yes / no" answers always win
-        from . import characters as chars_mod
-        claimed = chars_mod.filter_claimed(item_id, cap["characters"])
-        for r in db.q("""SELECT c.name, k.same FROM char_checks k JOIN characters c ON c.id=k.char_id
-                         WHERE k.item_id=? AND k.source='user'""", (item_id,)):
-            claimed = [n for n in claimed if n.lower() != r["name"].lower()] + ([r["name"]] if r["same"] else [])
+        from . import looks
+        try:
+            sketch = looks.colourfulness(img) < looks.LOW_COLOUR
+        except Exception:
+            sketch = False
+        # the character list is not sent (see ollama.caption_image); characters come from the checks:
+        # your own "yes / no" answers first, then the AI checks that found the character
+        cap = ollama.caption_image(img, None, hint, sketch=sketch)
+        claimed: list[str] = []
+        decided: set[str] = set()
+        for r in db.q("""SELECT c.name, k.same, k.source FROM char_checks k JOIN characters c ON c.id=k.char_id
+                         WHERE k.item_id=? ORDER BY k.source='user' DESC""", (item_id,)):
+            if r["name"].lower() in decided:
+                continue
+            decided.add(r["name"].lower())
+            if r["same"]:
+                claimed.append(r["name"])
         cap["characters"] = claimed
     finally:
         state.captioning_item = None

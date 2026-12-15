@@ -248,7 +248,7 @@ CAPTION_SCHEMA = {
 
 def _characters_block(characters: list[dict[str, str]]) -> str:
     if not characters:
-        return "No named characters are registered. Return an empty characters list."
+        return "Return an empty characters list."
     lines = []
     for c in characters:
         alias = f" (also called: {c['aliases']})" if c.get("aliases") else ""
@@ -260,13 +260,22 @@ def _characters_block(characters: list[dict[str, str]]) -> str:
     )
 
 
-def caption_image(jpeg: bytes, characters: list[dict[str, str]], path_hint: str = "") -> dict[str, Any]:
+SKETCH_NOTE = ("This drawing has almost no colour (pencil, ink, lineart or greyscale). Do not name any colours "
+               "of characters, fur, clothes or objects: describe shapes, lines and the drawing stage instead.\n")
+
+
+def caption_image(jpeg: bytes, characters: list[dict[str, str]] | None = None, path_hint: str = "",
+                  sketch: bool = False) -> dict[str, Any]:
+    """Describe what is visible. The character list is no longer sent by default: small models copied features
+    from it into unrelated drawings (a "jester outfit" in thousands of descriptions, colours in pencil sketches).
+    Characters are found by picture likeness and the side-by-side check against your references instead."""
+    characters = characters or []
     prompt = f"""You are cataloguing an artist's drawings so they can be found later by search.
 Look at the image and answer ONLY with JSON: {{"description": str, "tags": [str], "characters": [str]}}
 
 description: 2-4 plain sentences. Say who/what is shown, what they are DOING (pose, action, e.g. flying, running, sitting, holding X), objects they hold or wear, background/setting, mood, and the drawing stage (rough sketch, lineart, flat colors, fully rendered, painting) and style.
 tags: 10-25 short lowercase keywords (single words or 2-word phrases): actions, held objects, clothing, colors, species/creature type, setting, art stage, composition (portrait, full body, character sheet, comic page...).
-{_characters_block(characters)}
+{SKETCH_NOTE if sketch else ""}{_characters_block(characters)}
 File name hint (may be meaningless): {path_hint}"""
     raw = _chat(prompt, [jpeg], CAPTION_SCHEMA)
     data = _parse_json(raw)

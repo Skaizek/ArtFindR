@@ -255,7 +255,7 @@ Modes:
   have no answer yet (picture likeness first, sketches never skipped; N on the card, default 300), all in one queue.
   16 characters × 300 = 4 800 checks instead of ~30 000 for Normal. It doesn't describe drawings. Run it again to
   check the next N.
-- **Quick**: only the characters the AI thinks it sees while describing.
+- **Describe only**: describes the drawings that have no description yet and checks no characters.
 - **Normal**: also the 2 characters every drawing looks most like.
 - **Thorough**: every character a drawing could show (slowest).
 
@@ -280,10 +280,11 @@ real matches at 50 % (49 at 90 %, with 3 wrong of 70), against 47 / 33 for one c
 `qwen3.5:4b` (fits a 4 GB card). The log shows what the AI saw for each check.
 
 How recognition works (and why it's careful):
-- While describing a drawing, the model may say "this is Mira". Small models are too generous, so for
-  characters with reference images every such claim gets a **second check**: the model sees one picture
-  with your first reference image on the left and the drawing on the right, and must say whether it's really
-  the same character. Put a clear **full-body** reference first, because that's the one it compares against.
+- Describing a drawing doesn't involve your characters: the describing model never sees the character list, so
+  it can't copy their features into unrelated drawings (small models did: one character's "jester outfit" ended
+  up in thousands of descriptions, and their colours in pencil sketches). Drawings with almost no colour are
+  also described without colours. Characters are found only by picture likeness and the side-by-side check.
+  Put a clear **full-body** reference first (★), because the check always shows it.
 - **Find in my drawings** (on the character card) checks the ~150 most likely drawings (similar colours and
   description) the same way and tags the matches. Run it again to check the next batch. You don't need
   to re-describe everything.
@@ -292,7 +293,7 @@ How recognition works (and why it's careful):
   the AI never overrides it. In the viewer, ✕ on a character chip removes a wrong tag.
 - Changing reference images makes the AI re-check drawings it rejected before.
 - The character card counts **✓ yes / ✕ no / not checked yet**. Every drawing is checked once per character,
-  including checks that ran while describing drawings. **Check again** forgets the AI's "no" answers
+  **Check again** forgets the AI's "no" answers
   (its yeses and all of yours are kept) without starting anything; the next Find more / Build everything checks
   those drawings again. Useful after you change the references, the description or the check model.
   Each decision is logged: `docker logs artfindr | grep "check Mira"` shows the AI's yes/no and confidence.

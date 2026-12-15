@@ -9,11 +9,11 @@ It measures "looks alike", not "is the same character" (someone else's black-and
 so it is used to *choose* which drawings the AI checks, never to tag a drawing on its own:
   - Find more and Build everything check the drawings that look most like the character first,
   - drawings that look least like the character (the bottom `likeness_skip` %, Settings) are not sent to the AI
-    at all, and an AI "I see Mira here" while describing such a drawing is not believed.
+    at all.
 
 Sketches and lineart: a grey drawing looks quite different from a coloured reference sheet to a picture model.
-So every reference is also compared in black and white (the better of the two counts), drawings with almost no
-colour are never skipped, and for them the description score counts as much as the picture score.
+So for them every reference is also compared in black and white (the better of the two counts; coloured
+drawings are compared in colour only, or a blue and a red dragon of the same shape would look alike), they are never skipped, and for them the description score counts as much as the picture score.
 
 Vectors live in their own small tables (never in the big `items` table) and are stored as float16.
 """

@@ -723,7 +723,7 @@ async function loadBuild() {
   const nothing = !e.to_describe && !e.checks && !e.profiles;
   body.innerHTML = `
     <div class="modes">${Object.entries(d.modes).map(([k, v]) => `<label class="mode"><input type="radio" name="bmode" value="${k}" ${k === buildMode ? "checked" : ""}>
-      <div><b>${k === "best" ? "Best matches (recommended)" : k[0].toUpperCase() + k.slice(1)}</b><span>${esc(v)}</span></div></label>`).join("")}</div>
+      <div><b>${k === "best" ? "Best matches (recommended)" : k === "quick" ? "Describe only" : k[0].toUpperCase() + k.slice(1)}</b><span>${esc(v)}</span></div></label>`).join("")}</div>
     ${buildMode === "best" ? `<label class="check" style="margin:4px 0 8px">Drawings per character: <input type="number" id="buildPer" class="num" min="10" max="5000" step="50" value="${buildPer}"></label>` : ""}
     <label class="check"><input type="checkbox" id="buildFill" ${buildFill ? "checked" : ""}>Afterwards, fill each character's references from the drawings that were found</label>
     <div class="build-est">${e.items} drawings · ${e.to_describe} to describe · ${e.characters} character${e.characters === 1 ? "" : "s"} with references${e.profiles ? ` (${e.profiles} without description: written first)` : ""}

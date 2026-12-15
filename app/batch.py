@@ -29,7 +29,7 @@ BEST_DEFAULT = 300
 
 MODES = {
     "best": "Check each character's most likely unchecked drawings (fastest; run again to go deeper)",
-    "quick": "Only check characters the AI thinks it sees while describing",
+    "quick": "Only describe the drawings that have no description yet, no character checks",
     "normal": "Also check the 2 characters every drawing looks most like",
     "thorough": "Check every drawing against every character it could show (slowest, finds the most)",
 }
@@ -149,7 +149,7 @@ def _estimate(mode: str = "normal", per_char: int = BEST_DEFAULT) -> dict[str, A
             unchecked = max(0, n_chars - done.get(r["id"], 0) - skipped.get(r["id"], 0))
             checks += min(per_item, unchecked)   # normal: "up to", the 2 likeliest may already be checked
     elif mode == "quick":
-        checks = int(to_describe * 0.3)          # the AI names a character in roughly a third of drawings
+        checks = 0                               # describing only: characters come from the checks
     profiles, profile_requests = 0, 0
     for c in db.q("SELECT id FROM characters WHERE description IS NULL OR description=''"):
         n = len(characters.refs(c["id"]))
@@ -228,7 +228,7 @@ def _run(opts: dict[str, Any]) -> None:
             st["current"] = row["path"].split("/")[-1]
             got = {"described": 0, "checks": 0}
             if row["captioned_at"] is None:
-                indexer.caption_item(iid)          # also checks the characters the AI claims to see
+                indexer.caption_item(iid)
                 got["described"] = 1
             if mode != "quick" and profiles:
                 k = len(profiles) if mode == "thorough" else 2
