@@ -38,8 +38,7 @@ mounted **read-only**: the app never changes them.
 You need **Docker** and **Ollama** (on the same or another computer with a GPU; set `OLLAMA_HOST=0.0.0.0` there).
 Pull the models on the Ollama computer:
 ```bash
-ollama pull qwen3.5:2b                               # describes your drawings
-ollama pull qwen3.5:4b                               # character checks (choose it in Settings)
+ollama pull qwen3.5:4b                               # describes your drawings & character checks (choose it in Settings)
 ollama pull qwen3-embedding:0.6b                     # meaning search
 ollama pull embeddinggemma-2:440m-q8_0-text-vision   # picture likeness for finding characters
 ```
