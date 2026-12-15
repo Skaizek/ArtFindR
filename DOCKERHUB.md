@@ -4,6 +4,8 @@
 ArtFindR shows which file the drawing lives in, including the exact **layer** of a .psd, .sai, .sai2, .clip or .xcf.
 It also learns your **original characters** and finds them across your whole library.
 
+Source code, issues and full documentation: **[github.com/Skaizek/ArtFindR](https://github.com/Skaizek/ArtFindR)**
+
 Everything runs on your own hardware with [Ollama](https://ollama.com). Nothing is uploaded anywhere, and your
 drawings are **never modified**: mount them read-only.
 
@@ -131,4 +133,5 @@ WEBP, BMP, GIF, TIFF.
 - All AI runs on your own Ollama; nothing leaves your network.
 
 ---
-MIT-licensed components: openpsd, libsai, clip_to_psd file format notes. See the project README for details.
+ArtFindR is MIT-licensed. It builds on libsai, openpsd and clip_to_psd (all MIT), credited in
+[THIRD_PARTY.md](https://github.com/Skaizek/ArtFindR/blob/main/THIRD_PARTY.md).
