@@ -171,11 +171,11 @@ disappear from one path and reappear with the same content elsewhere are recogni
 Build on the PC (Docker Desktop, needs internet for the build), from the project folder:
 ```
 docker login
-docker build --platform linux/amd64 --build-arg APP_VERSION=1.1 -t <your-dockerhub-name>/artfindr:1.1 .
-docker push <your-dockerhub-name>/artfindr:1.1
+docker build --platform linux/amd64 --build-arg APP_VERSION=0.5.9 -t <your-dockerhub-name>/artfindr:0.5.9 .
+docker push <your-dockerhub-name>/artfindr:0.5.9
 ```
-Then put `image: <your-dockerhub-name>/artfindr:1.1` in `truenas/artfindr.yaml`. To update later, build
-and push `:1.2`, then *Apps → artfindr → Edit* and change the tag. The cache and all your tags/characters stay.
+Then put `image: <your-dockerhub-name>/artfindr:0.5.9` in `truenas/artfindr.yaml`. To update later, build
+and push `:0.6.0`, then *Apps → artfindr → Edit* and change the tag. The cache and all your tags/characters stay.
 The image holds only the app, no drawings or settings, so a public Docker Hub repository is fine.
 
 Prefer the command line? The normal `docker-compose.yml` works on TrueNAS too. Set the host folders in `.env`:
