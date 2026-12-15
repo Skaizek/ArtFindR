@@ -38,7 +38,7 @@ mounted **read-only**: the app never changes them.
 You need **Docker** and **Ollama** (on the same or another computer with a GPU; set `OLLAMA_HOST=0.0.0.0` there).
 Pull the models on the Ollama computer:
 ```bash
-ollama pull qwen3.5:4b                               # describes your drawings & character checks (choose it in Settings)
+ollama pull qwen3.5:4b                               # describes your drawings and checks characters
 ollama pull qwen3-embedding:0.6b                     # meaning search
 ollama pull embeddinggemma-2:440m-q8_0-text-vision   # picture likeness for finding characters
 ```
@@ -73,10 +73,9 @@ Each check shows the AI three references and the drawing, reads a real probabili
 result: **found** from 90 % (adjustable), **unsure** from 50 % (shown in "Maybe …?" with its percentage), otherwise
 no. Your ✓/✕ answers are always final. `tools/check_benchmark.py` measures how well it works on your own characters.
 
-| GPU | Describing | Character checks |
-|---|---|---|
-| 4 GB (e.g. GTX 970) | `qwen3.5:2b` | `qwen3.5:4b` |
-| 10 GB+ (e.g. RTX 3080) | `qwen3.5:4b` | `qwen3.5:4b`, 4–8 requests at the same time |
+`qwen3.5:4b` does both describing and checks, and fits a 4 GB GPU (e.g. GTX 970). On a 10 GB+ GPU (e.g. RTX 3080)
+set *AI requests at the same time* to 4–8. Smaller models such as `qwen3.5:2b` are faster but describe much worse
+and make many more wrong character matches.
 
 ## Settings
 

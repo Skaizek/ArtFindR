@@ -146,13 +146,13 @@
       <div class="setting">
         <div><div class="s-title">Model for describing drawings</div>
           <div class="s-sub">Writes the AI descriptions of your drawings. Empty = the <code>VISION_MODEL</code> app setting.</div></div>
-        <input id="setVisionModel" class="num wide" list="modelList" placeholder="qwen3.5:2b">
+        <input id="setVisionModel" class="num wide" list="modelList" placeholder="qwen3.5:4b">
       </div>
       <div class="setting">
         <div><div class="s-title">Model for character checks</div>
-          <div class="s-sub">Which Ollama model compares drawings with your characters. Empty = the same as the vision model.
-            In tests on your characters <code>qwen3.5:4b</code> found far more real matches with almost no wrong ones than
-            <code>qwen3.5:2b</code>; it fits a 4 GB card. Pull it on every Ollama computer you use.</div></div>
+          <div class="s-sub">Which Ollama model compares drawings with your characters. Empty = the same as the vision model
+            (recommended: <code>qwen3.5:4b</code>, which fits a 4 GB card; <code>qwen3.5:2b</code> makes many more
+            wrong matches). Pull it on every Ollama computer you use.</div></div>
         <input id="setCheckModel" class="num wide" list="modelList" placeholder="same as vision model">
       </div>
       <div class="setting">

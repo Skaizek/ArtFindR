@@ -79,7 +79,7 @@ LABEL org.opencontainers.image.version=$APP_VERSION
 
 # ---- settings: every one can be changed with an environment variable (shown on Docker Hub and by `docker inspect`)
 ENV OLLAMA_URL=http://host.docker.internal:11434 \
-    VISION_MODEL=qwen3.5:2b \
+    VISION_MODEL=qwen3.5:4b \
     EMBED_MODEL=qwen3-embedding:0.6b \
     IMAGE_EMBED_MODEL=embeddinggemma-2:440m-q8_0-text-vision \
     EMBED_ON_CPU=true \

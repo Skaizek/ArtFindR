@@ -27,8 +27,7 @@ A private, local "Google Images" for your own art folder. Runs in Docker and tal
 You need **Docker** (Docker Desktop on Windows/macOS) and **Ollama** on a computer with a GPU (it can be a different
 computer; set `OLLAMA_HOST=0.0.0.0` there so the app can reach it). Pull the models on the Ollama computer:
 ```bash
-ollama pull qwen3.5:2b                               # describes your drawings (fits a 4 GB GPU)
-ollama pull qwen3.5:4b                               # character checks (choose it in Settings; also fits 4 GB)
+ollama pull qwen3.5:4b                               # describes your drawings and checks characters (fits a 4 GB GPU)
 ollama pull qwen3-embedding:0.6b                     # "meaning" search (optional but recommended)
 ollama pull embeddinggemma-2:440m-q8_0-text-vision   # picture likeness for finding characters
 ```
@@ -68,9 +67,8 @@ The bar at the top shows progress.
 ### Which model for which GPU
 | GPU VRAM | `VISION_MODEL` | Notes |
 |---|---|---|
-| 4 GB (GTX 970, 1050 Ti…) | `qwen3.5:2b` (default) | fits fully on the GPU with `LLM_IMAGE_SIZE=640` |
-| 4 GB, want max speed | `qwen3.5:0.8b` | much faster, simpler descriptions, worse at recognising OCs |
-| 6–8 GB+ | `qwen3.5:4b` | better descriptions |
+| 4 GB and up (GTX 970, 1050 Ti…) | `qwen3.5:4b` (default) | describes and checks characters; fits a 4 GB GPU with 4096 context |
+| 4 GB, want max speed | `qwen3.5:2b` | faster, but much worse descriptions (it copies details that aren't in the drawing) and more wrong character matches |
 
 The embedding model runs on the CPU (`EMBED_ON_CPU=true`), so it never pushes the vision model out of VRAM.
 GTX 900-series cards need NVIDIA driver 570 or newer for Ollama. If Ollama doesn't use the GPU, update the
@@ -192,7 +190,7 @@ GID=568
 On Linux, Ollama listens only on 127.0.0.1 by default, so the container can't reach it. Start it with
 `OLLAMA_HOST=0.0.0.0` (e.g. `sudo systemctl edit ollama` → `Environment="OLLAMA_HOST=0.0.0.0"`),
 or run Ollama in Docker instead: `docker compose --profile ollama up -d`, set `OLLAMA_URL=http://ollama:11434`
-in `.env`, then `docker exec artfindr-ollama ollama pull qwen3.5:2b` (and the embedding model).
+in `.env`, then `docker exec artfindr-ollama ollama pull qwen3.5:4b` (and the embedding model).
 Remove the `deploy:` block from that service if you have no NVIDIA GPU.
 
 ## Teach it your OCs (important)
@@ -392,7 +390,7 @@ themselves when they're idle).
 | `BIG_FILE_MB` | `400` | Files at least this big are read alone, with all the memory (other workers wait) |
 | `FAST_PICTURE_SEARCH_FROM` | `1000000` | Number of stored image points above which picture search uses two passes |
 | `SHOW_PATHS_AS` | = `DRAWINGS_DIR` | How paths are shown in the UI, e.g. `\\truenas\Art` for an SMB share |
-| `VISION_MODEL` | `qwen3.5:2b` | Any Ollama model with image input |
+| `VISION_MODEL` | `qwen3.5:4b` | Any Ollama model with image input |
 | `EMBED_MODEL` | `qwen3-embedding:0.6b` | Text embedding model. Empty = keyword search only |
 | `IMAGE_EMBED_MODEL` | `embeddinggemma-2:440m-q8_0-text-vision` | Picture model for finding characters (see *Picture likeness*). Empty = off |
 | `LLM_IMAGE_SIZE` | `640` | Size of the preview the model sees (smaller = faster, less VRAM) |
@@ -423,7 +421,7 @@ Mount each one under `/drawings` in `docker-compose.yml` and extend the path map
   indexer thread ── open PSD/JPG/KRA… ─────┤
         │  fingerprints: dHash, pHash, color histogram, ORB keypoints
         ▼
-  AI thread ── 640px preview ──► Ollama qwen3.5:2b ──► description + tags + characters
+  AI thread ── 640px preview ──► Ollama qwen3.5:4b ──► description + tags
                                  Ollama embedding (CPU) ► vector
   text search  = keywords (SQLite FTS5) + meaning (vectors) + OC names, merged
   image search = ORB keypoint voting over all drawings → geometric check (RANSAC) + hashes

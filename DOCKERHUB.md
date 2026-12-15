@@ -49,8 +49,7 @@ Then open `http://<host>:8765`.
 
 **On the Ollama computer,** pull the models once:
 ```
-ollama pull qwen3.5:2b                                # describes drawings
-ollama pull qwen3.5:4b                                # character checks (set it in Settings)
+ollama pull qwen3.5:4b                                # describes drawings and checks characters
 ollama pull qwen3-embedding:0.6b                      # meaning search
 ollama pull embeddinggemma-2:440m-q8_0-text-vision    # picture likeness
 ```
@@ -59,12 +58,11 @@ needed for picture embeddings and token probabilities.
 
 ## Recommended models
 
-| GPU | Describing | Character checks |
-|---|---|---|
-| 4 GB (e.g. GTX 970) | `qwen3.5:2b` | `qwen3.5:4b` (fits with 4096 context) |
-| 10 GB+ (e.g. RTX 3080) | `qwen3.5:4b` | `qwen3.5:4b`, *AI requests at the same time* 4–8 |
+`qwen3.5:4b` (the default) does both describing and character checks, and fits a 4 GB GPU (e.g. GTX 970) with 4096
+context. On a 10 GB+ GPU (e.g. RTX 3080) set *AI requests at the same time* to 4–8.
 
-In tests on real characters, `qwen3.5:4b` found far more real matches with far fewer wrong ones than `qwen3.5:2b`.
+In tests on real characters, `qwen3.5:4b` found far more real matches with far fewer wrong ones than `qwen3.5:2b`,
+and `qwen3.5:2b` often copied details into descriptions that weren't in the drawing.
 `gemma4:e2b` said "yes" to almost everything and isn't suitable for checks.
 
 ## Volumes
@@ -87,7 +85,7 @@ Everything is optional. Values marked ⚙ can also be changed on the **Settings 
 | Variable | Default | What it does |
 |---|---|---|
 | `OLLAMA_URL` ⚙ | `http://host.docker.internal:11434` | Address of your Ollama server |
-| `VISION_MODEL` ⚙ | `qwen3.5:2b` | Model that describes drawings |
+| `VISION_MODEL` ⚙ | `qwen3.5:4b` | Model that describes drawings (and checks characters, unless set separately) |
 | `EMBED_MODEL` ⚙ | `qwen3-embedding:0.6b` | Text embedding model for meaning search. Empty = keyword search only |
 | `EMBED_ON_CPU` ⚙ | `true` | Run text embeddings on the CPU, so they don't take VRAM |
 | `IMAGE_EMBED_MODEL` ⚙ | `embeddinggemma-2:440m-q8_0-text-vision` | Picture likeness for character finding. Empty = off |

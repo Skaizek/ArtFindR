@@ -20,7 +20,7 @@ services:
       HOST_PATH_MAP: '/drawings=\\truenas\Art'                 # <-- CHANGE: your SMB share (single quotes!)
 
       # ---- optional: defaults shown, remove the # to change one ----
-      # VISION_MODEL: qwen3.5:2b               # Ollama model with image input
+      # VISION_MODEL: qwen3.5:4b               # Ollama model with image input
       # EMBED_MODEL: qwen3-embedding:0.6b      # text embedding model ("" = keyword search only)
       # IMAGE_EMBED_MODEL: embeddinggemma-2:440m-q8_0-text-vision   # picture model for finding characters ("" = off)
       # EMBED_ON_CPU: "true"                   # keep the embedding model off the GPU

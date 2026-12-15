@@ -38,7 +38,7 @@ class Settings:
     cache_dir: Path = Path(os.getenv("CACHE_DIR", "/cache"))
 
     ollama_url: str = os.getenv("OLLAMA_URL", "http://host.docker.internal:11434").rstrip("/")
-    vision_model: str = os.getenv("VISION_MODEL", "qwen3.5:2b")
+    vision_model: str = os.getenv("VISION_MODEL", "qwen3.5:4b")
     embed_model: str = os.getenv("EMBED_MODEL", "qwen3-embedding:0.6b")
     # picture likeness for character finding: one vector per drawing preview, compared with the references.
     # Empty = off (characters are then ranked by colours and descriptions only).
