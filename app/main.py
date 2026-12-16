@@ -197,6 +197,13 @@ def set_settings(values: dict) -> dict:
         indexer.state.scan_requested.set()
     indexer.state.ai_wakeup.set()
     changed = {k: (old.get(k), v) for k, v in out.items() if old.get(k) != v}
+    if "view_size" in changed:
+        # make (or remove) the bigger viewer pictures: re-read the files the browser can't show itself.
+        # Their descriptions and character finds stay: the picture itself doesn't change.
+        from .reader import BROWSER_VIEWABLE
+        marks = ",".join("?" * len(BROWSER_VIEWABLE))
+        db.x(f"UPDATE files SET status='refresh' WHERE status='ok' AND ext NOT IN ({marks})", BROWSER_VIEWABLE)
+        indexer.state.scan_requested.set()
     if "embed_model" in changed:
         # text search vectors of the new model are made in the background; reload the search data meanwhile
         indexer.state.bump_pictures()
@@ -279,6 +286,12 @@ def thumb(item_id: int) -> FileResponse:
 @app.get("/api/preview/{item_id}")
 def preview(item_id: int) -> FileResponse:
     return _cache_file(indexer.preview_path(item_id), "image/jpeg")
+
+
+@app.get("/api/view/{item_id}")
+def view(item_id: int) -> FileResponse:
+    """The bigger picture of a layered file (Settings → Library), if one was made."""
+    return _cache_file(indexer.view_path(item_id), "image/webp")
 
 
 @app.get("/api/original/{item_id}")

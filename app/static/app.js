@@ -288,11 +288,13 @@ async function openDetail(id, hit) {
   try { d = await api("/api/item/" + id); } catch (e) { return snack(e.message); }
   const img = $("#dImg");
   img.src = d.preview;
-  // browser-viewable originals (JPG/PNG/WebP/GIF) are swapped in at full resolution once loaded
-  if ([".jpg", ".jpeg", ".png", ".webp", ".gif"].includes(d.ext)) {
+  // browser-viewable originals (JPG/PNG/WebP/GIF) are swapped in at full resolution once loaded; layered files get
+  // their bigger preview (Settings → Library), if one was made
+  const big = [".jpg", ".jpeg", ".png", ".webp", ".gif"].includes(d.ext) ? `/api/original/${id}?inline=true` : d.view;
+  if (big) {
     const full = new Image();
     full.onload = () => { if (img.dataset.id == id) img.src = full.src; };
-    full.src = `/api/original/${id}?inline=true`;
+    full.src = big;
   }
   img.dataset.id = id;
   const layered = LAYERED.includes(d.ext);
@@ -761,6 +763,7 @@ async function loadSettings() {
   $("#setAutoCheck").checked = !!s.auto_check_new;
   $("#setCheckModel").value = s.check_model || "";
   $("#setCheckSize").value = s.check_size;
+  $("#setViewSize").value = s.view_size;
   const models = lastStatus?.ollama?.models || [];
   $("#modelList").innerHTML = models.map((m) => `<option value="${esc(m)}">`).join("");
   $("#setLayers").checked = !!s.index_layers;
@@ -789,6 +792,10 @@ $("#setAutoCheck").onchange = (e) => saveSetting({ auto_check_new: e.target.chec
 $("#setFill").onchange = (e) => saveSetting({ auto_fill_refs: e.target.checked }, e.target.checked ? "Found drawings will be added to references" : "References are only filled when you press the button");
 $("#setProfile").onchange = (e) => saveSetting({ auto_profile: e.target.checked }, e.target.checked ? "Missing descriptions will be written automatically" : "Descriptions are only written when you press the button");
 $("#setParallel").onchange = (e) => saveSetting({ ai_parallel: +e.target.value }, `${Math.max(1, Math.min(8, +e.target.value || 1))} AI request(s) at the same time`);
+$("#setViewSize").onchange = (e) => {
+  const v = Math.max(0, +e.target.value || 0);
+  saveSetting({ view_size: v }, v ? `Layered files get ${Math.max(512, Math.min(8192, v))} px previews: re-reading them` : "Bigger previews turned off: re-reading layered files");
+};
 $("#setCheckSize").onchange = (e) => saveSetting({ check_size: +e.target.value }, `Character checks use ${Math.max(256, Math.min(1024, +e.target.value || 512))} px pictures`);
 $("#setCheckModel").onchange = (e) => saveSetting({ check_model: e.target.value.trim() }, e.target.value.trim() ? `Character checks now use ${e.target.value.trim()}` : "Character checks use the vision model");
 $("#setFound").onchange = (e) => saveSetting({ found_probability: +e.target.value }, `Found from ${Math.max(50, Math.min(99, +e.target.value || 90))} %; 50 % up to that = unsure (in Maybe)`);

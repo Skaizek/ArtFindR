@@ -385,12 +385,19 @@ answers and file names as the answer key and prints found / wrong yes at 50 % an
 
 ## Settings page
 
-Grouped into **General**, **Ollama and AI models** and **My characters** (each can be folded away; the page
-remembers which are open). The Ollama address, the describing / check / text embedding / picture models (with "run on
+Grouped into **General**, **Ollama and AI models**, **Library** and **My characters** (each can be folded away; the
+page remembers which are open). The Ollama address, the describing / check / text embedding / picture models (with "run on
 CPU" for text embeddings), the AI preview size, the rescan interval and the number of files read at the same time can
 be changed there without touching the TrueNAS app settings: a value saved on the page wins over the environment
 variable below, and clearing a text field goes back to it. Changes apply at once (worker processes restart by
 themselves when they're idle).
+
+**Library → Preview size for layered files** (default 0 = off): drawing details normally show PSD, Clip Studio,
+SAI, SAI 2, GIMP, Krita and other files the browser can't open at the small AI preview size. Set e.g. 2048 and those
+files are re-read once and also get a preview of that size (WebP in the cache, about 0.1–0.5 MB each at 2048 px),
+shown in drawing details. JPG, PNG, WebP and GIF are always shown from the original file. The AI keeps using its own
+preview, so descriptions and character finds don't change. Clip Studio files only store a preview of about
+1000–1500 px, so they can't be shown bigger than that; SAI 1 files get the full-size rebuild described above.
 
 ## Settings (`.env`)
 

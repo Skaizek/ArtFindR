@@ -185,6 +185,20 @@
       </div>
     </div>
     </details>
+    <details class="set-group" data-group="library" open>
+      <summary>Library</summary>
+    <div class="card outlined settings">
+      <div class="setting">
+        <div><div class="s-title">Preview size for layered files (px)</div>
+          <div class="s-sub">How big drawing details show PSD, Clip Studio, SAI, SAI 2, GIMP, Krita and other files your browser
+            can't open itself (JPG, PNG, WebP and GIF are always shown at full size). 0 = off: the small AI preview is
+            shown. Changing it re-reads those files once; descriptions and character finds stay. Uses disk space in
+            the cache: roughly 0.1–0.5 MB per file at 2048 px. Clip Studio files only store a preview of about
+            1000–1500 px, so they can't get bigger than that.</div></div>
+        <input type="number" id="setViewSize" min="0" max="8192" step="256" class="num">
+      </div>
+    </div>
+    </details>
     <details class="set-group" data-group="chars" open>
       <summary>My characters</summary>
     <div class="card outlined settings">

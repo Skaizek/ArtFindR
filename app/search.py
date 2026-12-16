@@ -790,6 +790,9 @@ def item_detail(item_id: int) -> dict[str, Any] | None:
     d["layers"] = [{"item_id": r["id"], "name": r["layer_name"]} for r in db.q(
         "SELECT id, layer_name FROM items WHERE file_id=? AND layer_name IS NOT NULL ORDER BY layer_index, id", (d["file_id"],))]
     d["layer_count"] = len(d["layers"])
+    # the bigger picture of a layered file (Settings → Library), if one was made
+    from .indexer import view_path
+    d["view"] = f"/api/view/{item_id}?v={d['v']}" if view_path(item_id).exists() else None
     # characters this drawing is already a reference of
     try:
         d["reference_of"] = [r["name"] for r in db.q(

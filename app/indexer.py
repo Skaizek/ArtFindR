@@ -75,6 +75,19 @@ def preview_path(item_id: int) -> Path:
     return settings.thumbs_dir / f"{item_id}_p.jpg"
 
 
+def view_path(item_id: int) -> Path:
+    """The bigger picture the viewer shows for layered files (Settings → Library)."""
+    return settings.thumbs_dir / f"{item_id}_v.webp"
+
+
+def _view_size() -> int:
+    try:
+        from . import prefs
+        return int(prefs.get("view_size") or 0)
+    except Exception:  # noqa: BLE001
+        return 0
+
+
 def get_llm_image(item_id: int) -> bytes | None:
     """Downscaled JPEG for the LLM: RAM first, then the cache folder."""
     b = imaging.llm_images.get(item_id)
@@ -91,7 +104,7 @@ def get_llm_image(item_id: int) -> bytes | None:
 def _remove_cache_files(item_ids: list[int]) -> None:
     for iid in item_ids:
         imaging.llm_images.drop(iid)
-        for p in (thumb_path(iid), preview_path(iid)):
+        for p in (thumb_path(iid), preview_path(iid), view_path(iid)):
             try:
                 p.unlink(missing_ok=True)
             except OSError:
@@ -271,6 +284,10 @@ def save_file(file_id: int, path: str, res: dict) -> None:
             )
         thumb_path(item_id).write_bytes(pic["thumb"])
         preview_path(item_id).write_bytes(pic["preview"])
+        if pic.get("view"):
+            view_path(item_id).write_bytes(pic["view"])
+        else:
+            view_path(item_id).unlink(missing_ok=True)
         if pic["layer_name"] is None:
             imaging.llm_images.put(item_id, pic["preview"])
         db.x("UPDATE items SET thumb=? WHERE id=?", (thumb_path(item_id).name, item_id))
@@ -285,7 +302,7 @@ def index_file(file_id: int, path: str) -> None:
     """Index one file right here (used by tests and tools; the app uses the parallel loop below)."""
     state.indexing_file = path
     try:
-        res = read_file(path, imaging._index_layers())
+        res = read_file(path, imaging._index_layers(), _view_size())
     finally:
         state.indexing_file = None
     save_file(file_id, path, res)
@@ -351,7 +368,7 @@ def _indexer_loop() -> None:
                             break                    # let the current files finish first
                         solo.add(row["id"])
                     started_at[row["id"]] = time.time()
-                    running[pool.submit(read_file, row["path"], layers)] = (row["id"], row["path"])
+                    running[pool.submit(read_file, row["path"], layers, _view_size())] = (row["id"], row["path"])
                     busy.add(row["id"])
                     if big:
                         break

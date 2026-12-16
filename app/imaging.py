@@ -23,6 +23,14 @@ log = logging.getLogger("imaging")
 
 Image.MAX_IMAGE_PIXELS = None  # big canvases are normal for artists
 WORK_SIZE = 1600               # longest side used for fingerprinting
+# Settings → Library → "Preview size for layered files": the whole picture is also kept at this size (0 = off), so
+# the viewer can show something bigger than the AI preview. Set per file by reader.read_file.
+VIEW_SIZE = 0
+
+
+def _whole_max() -> int:
+    """How big the whole picture is read: the work size, or the view size if that's bigger."""
+    return max(WORK_SIZE, VIEW_SIZE)
 
 
 @dataclass
@@ -32,6 +40,14 @@ class Picture:
     image: Image.Image       # RGB, already downscaled to <= WORK_SIZE
     width: int               # original size
     height: int
+    view: Image.Image | None = None   # the whole picture at VIEW_SIZE, for the viewer (whole picture only)
+
+
+def _whole(img: Image.Image, w: int, h: int) -> Picture:
+    """The whole-file picture: the work-size copy, plus the bigger view copy when that setting is on."""
+    flat = _flatten(img)
+    view = _shrink(flat, VIEW_SIZE) if VIEW_SIZE > 0 else None
+    return Picture(None, None, _shrink(flat), w, h, view)
 
 
 # --------------------------------------------------------------------------- loading
@@ -254,7 +270,7 @@ def _open_sai_file(path: Path):
     want_layers = _index_layers()
     whole: Picture | None = None
     args = (["--preview"] if sai2 else []) + (["--layers"] if want_layers else []) + ["--layer-max", str(WORK_SIZE)]
-    args += ["--max", str(WORK_SIZE)]
+    args += ["--max", str(_whole_max())]
     res = _run_sai_tool(path, args)
     man = folder = handle = None
     if res:
@@ -276,13 +292,13 @@ def _open_sai_file(path: Path):
                 im = Image.open(prev)
                 im.load()
                 if sai2 or im.convert("RGBA").getextrema()[3][1] > 0:        # an empty rebuild (nothing visible): use the thumbnail
-                    whole = Picture(None, None, _shrink(_flatten(im)), W or im.width, H or im.height)
+                    whole = _whole(im, W or im.width, H or im.height)
         except Exception:
             handle.cleanup()
             raise
     if whole is None:
         img = _open_sai(path)   # SAI's small stored preview
-        whole = Picture(None, None, _shrink(_flatten(img)), img.width, img.height)
+        whole = _whole(img, img.width, img.height)
 
     def pictures():
         try:
@@ -473,7 +489,7 @@ def _open_psd_low_memory(path: Path) -> "list[Picture] | None":
     handle = tempfile.TemporaryDirectory()
     tmp = handle.name
     try:
-        args = [str(tool), str(path), tmp, "--preview", "--max", str(WORK_SIZE), "--layer-max", str(WORK_SIZE)]
+        args = [str(tool), str(path), tmp, "--preview", "--max", str(_whole_max()), "--layer-max", str(WORK_SIZE)]
         if layers_on:
             args.append("--layers")
         try:
@@ -574,7 +590,7 @@ def _pictures_from_manifest(man: dict, folder: Path, handle, layers_on: bool):
 
         def compose(parent: int, box) -> "Image.Image | None":
             x0, y0, x1, y1 = box
-            k = min(1.0, WORK_SIZE / max(x1 - x0, y1 - y0, 1))
+            k = min(1.0, (_whole_max() if parent == -1 else WORK_SIZE) / max(x1 - x0, y1 - y0, 1))
             size = (max(1, round((x1 - x0) * k)), max(1, round((y1 - y0) * k)))
             out, n = compose_level(parent, box, k, size)
             return out if n else None
@@ -602,7 +618,7 @@ def _pictures_from_manifest(man: dict, folder: Path, handle, layers_on: bool):
         if whole is None:
             handle.cleanup()
             return None
-        first = Picture(None, None, _shrink(_flatten(whole)), W, H)
+        first = _whole(whole, W, H)
     except Exception:
         handle.cleanup()
         raise
@@ -688,7 +704,7 @@ def _open_psd(path: Path) -> list[Picture]:
 
     if PSDImage is None:
         img = _open_pil_readonly(path)
-        return [Picture(None, None, _shrink(_flatten(img)), *img.size)]
+        return [_whole(img, *img.size)]
 
     with open(path, "rb") as fh:
         psd = PSDImage.open(fh)
@@ -707,7 +723,7 @@ def _open_psd(path: Path) -> list[Picture]:
                 log.debug("composite failed for %s: %s", path, e)
         if comp is None:
             raise ValueError("PSD has no renderable image")
-        pics.append(Picture(None, None, _shrink(_flatten(comp)), W, H))
+        pics.append(_whole(comp, W, H))
 
         if _index_layers():
             canvas = max(W * H, 1)
@@ -736,10 +752,10 @@ def open_drawing(path: Path):
         except Exception as e:
             log.info("psd-tools failed on %s (%s), trying Pillow", path, e)
             img = _open_pil_readonly(path)
-            return [Picture(None, None, _shrink(_flatten(img)), *img.size)]
+            return [_whole(img, *img.size)]
     if ext in (".clip", ".lip"):
         img, w, h = _open_clip(path)
-        first = Picture(None, None, _shrink(_flatten(img)), w, h)
+        first = _whole(img, w, h)
 
         def pictures():
             yield first
@@ -756,7 +772,7 @@ def open_drawing(path: Path):
         img = _open_zip_merged(path, ("QuickLook/Thumbnail.png",))
     else:
         img = _open_pil_readonly(path)
-    return [Picture(None, None, _shrink(_flatten(img)), *img.size)]
+    return [_whole(img, *img.size)]
 
 
 def load_query_image(data: bytes) -> Image.Image:

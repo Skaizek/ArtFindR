@@ -25,10 +25,16 @@ def quick_hash(path: str, size: int) -> str | None:
         return None
 
 
-def read_file(path: str, index_layers: bool) -> dict:
+# formats the browser shows itself: the viewer uses the original file, no bigger preview needed
+BROWSER_VIEWABLE = (".jpg", ".jpeg", ".png", ".webp", ".gif")
+
+
+def read_file(path: str, index_layers: bool, view_size: int = 0) -> dict:
     """The slow part of indexing: open the drawing and compute everything search needs.
-    Runs in worker processes (one file per CPU core), touches no database and never writes to the drawing."""
+    Runs in worker processes (one file per CPU core), touches no database and never writes to the drawing.
+    view_size > 0: the whole picture is also returned at that size ("view"), for the viewer."""
     imaging.LAYERS_OVERRIDE = index_layers
+    imaging.VIEW_SIZE = 0 if Path(path).suffix.lower() in BROWSER_VIEWABLE else max(0, int(view_size or 0))
     imaging.use_disk_for_temp_files()
     if _CRASH_TEST and _CRASH_TEST in path:      # only for the test suite: simulate a reader running out of memory
         os._exit(137)
@@ -43,6 +49,7 @@ def read_file(path: str, index_layers: bool) -> dict:
                 "orb": orb_blob, "orb_n": orb_n,
                 "thumb": imaging.encode_webp(img, settings.thumb_size),
                 "preview": imaging.encode_jpeg(img, settings.llm_image_size),
+                "view": imaging.encode_webp(pic.view, imaging.VIEW_SIZE, quality=88) if pic.view is not None else None,
             })
             del img, pic
     except Exception as e:
