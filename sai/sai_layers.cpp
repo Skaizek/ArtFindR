@@ -8,8 +8,9 @@
 //   * blend modes Normal, Multiply, Screen, Overlay, Luminosity, Shade, Lumi & Shade, Binary Color
 //   * clipping layers are clipped to the nearest non-clipping layer (or folder) below them in the same folder
 //   * hidden layers / folders are left out, and so are layers clipped to a hidden one
-// Not drawn: linework (vector) layers, which libsai can't decode, masks and paper texture. Visible linework and mask
-// layers are counted in the manifest ("linework_layers", "mask_layers"), so the app can fall back to SAI's own
+//   * layer masks (on layers and folders), decoded from /sublayers (libsai doesn't read their pixels)
+// Not drawn: linework (vector) layers, which libsai can't decode, and paper texture. Visible linework layers
+// are counted in the manifest ("linework_layers", "mask_layers"), so the app can fall back to SAI's own
 // thumbnail rather than show a picture with missing lines.
 //
 // Memory: layers are read one at a time and shrunk to the output size before blending, so even big sketchbooks
@@ -208,6 +209,12 @@ static void WriteLayer(LayerInfo& L, const fs::path& OutDir, std::size_t Index, 
 
 static std::uint32_t Tag4(const char* s) { return (std::uint32_t(s[0]) << 24) | (std::uint32_t(s[1]) << 16) | (std::uint32_t(s[2]) << 8) | std::uint32_t(s[3]); }
 
+// A layer mask (SAI 1 keeps them in /sublayers): the same 32x32 tiles and RLE as paint layers, but two channels,
+// the low and high byte of a 16-bit value per pixel, where 16384 = fully shown and 0 = hidden. Worked out from a
+// real file and checked against SAI's own export. Returns the mask shrunk onto the output grid (0..1).
+static std::vector<float> ReadMask(const sai::LayerHeader& H, const std::vector<std::byte>& Data, std::int32_t X,
+                                   std::int32_t Y, const struct Grid& G, std::uint32_t CW, std::uint32_t CH);
+
 // one blended channel, straight colours 0..1
 static inline float BlendCh(std::uint32_t Mode, float b, float s)
 {
@@ -285,6 +292,51 @@ static std::vector<float> ToGrid(const LayerInfo& L, const Grid& G, std::uint32_
 	return Out;
 }
 
+static std::vector<float> ReadMask(const sai::LayerHeader& H, const std::vector<std::byte>& Data, std::int32_t X,
+                                   std::int32_t Y, const Grid& G, std::uint32_t CW, std::uint32_t CH)
+{
+	std::vector<float> Out(std::size_t(G.W) * G.H, 0.0f);
+	constexpr std::size_t T = 32;
+	const std::size_t TX = H.Bounds.Width / T, TY = H.Bounds.Height / T;
+	if( !TX || !TY || TX * TY > 1u << 22 || Data.size() < TX * TY ) return Out;
+	const std::byte* P = Data.data() + TX * TY;
+	const std::byte* End = Data.data() + Data.size();
+	std::array<std::byte, 0x400> Lo{}, Hi{};
+	for( std::size_t t = 0; t < TX * TY; t++ )
+	{
+		if( !std::to_integer<std::uint8_t>(Data[t]) ) continue;
+		for( int ch = 0; ch < 2; ch++ )
+		{
+			std::uint16_t Size = 0;
+			if( End - P < 2 ) return Out;
+			std::memcpy(&Size, P, 2);
+			P += 2;
+			if( Size > 0x1000 || End - P < Size ) return Out;
+			auto& Dst = ch ? Hi : Lo;
+			Dst.fill(std::byte{0});
+			RLEDecompressStride(Dst.data(), P, Size, 1, 0x400, 0);
+			P += Size;
+		}
+		const std::size_t tx = t % TX, ty = t / TX;
+		for( std::size_t k = 0; k < T * T; k++ )
+		{
+			const std::int64_t cx = X + std::int64_t(tx * T + k % T), cy = Y + std::int64_t(ty * T + k / T);
+			if( cx < 0 || cy < 0 || cx >= CW || cy >= CH ) continue;
+			const float v = std::min(1.0f, float(std::to_integer<std::uint8_t>(Lo[k]) |
+			                                     (std::to_integer<std::uint8_t>(Hi[k]) << 8)) / 16384.0f);
+			Out[std::size_t(std::min(G.H - 1, std::uint32_t(cy / G.S))) * G.W + std::min(G.W - 1, std::uint32_t(cx / G.S))] += v;
+		}
+	}
+	for( std::size_t i = 0; i < Out.size(); i++ ) Out[i] /= G.Cnt[i];
+	return Out;
+}
+
+static void ApplyMask(std::vector<float>& Buf, const std::vector<float>& M)
+{
+	for( std::size_t i = 0; i < M.size(); i++ )
+		for( int k = 0; k < 4; k++ ) Buf[i * 4 + k] *= M[i];
+}
+
 static std::vector<float> AlphaOf(const std::vector<float>& B)
 {
 	std::vector<float> A(B.size() / 4);
@@ -358,6 +410,28 @@ int main(int argc, char* argv[])
 	int Skipped = 0, Linework = 0, Masks = 0, Used = 0;
 	std::map<std::uint32_t, int> ModesUsed;
 
+	// layer masks, by the layer or folder they belong to
+	std::map<std::uint32_t, std::vector<float>> MaskOf;
+	if( WantComposite )
+		Doc.IterateSubLayerFiles([&](sai::VirtualFileEntry& F) {
+			const sai::LayerHeader H = F.Read<sai::LayerHeader>();
+			std::uint32_t Tag = 0, TagSize = 0, Owner = 0, Flags = 1;
+			while( F.Read<std::uint32_t>(Tag) && Tag )
+			{
+				F.Read<std::uint32_t>(TagSize);
+				if( Tag == sai::Tag("plid") ) F.Read<std::uint32_t>(Owner);
+				else if( Tag == sai::Tag("lmfl") ) F.Read<std::uint32_t>(Flags);
+				else F.Seek(F.Tell() + TagSize);
+			}
+			if( static_cast<sai::LayerType>(H.Type) != sai::LayerType::Mask ) return true;
+			// a disabled mask ("lmfl" bit 0 off) changes nothing
+			if( !Owner || !(Flags & 1) || !H.Visible ) return true;
+			std::vector<std::byte> Data(F.GetSize() > F.Tell() ? F.GetSize() - F.Tell() : 0);
+			Data.resize(F.Read(std::span(Data)));
+			MaskOf[Owner] = ReadMask(H, Data, H.Bounds.X - 8, H.Bounds.Y - 8, G, CW, CH);
+			return true;
+		});
+
 	std::vector<Level> Stack(1);
 	if( WantComposite ) Stack[0].buf.assign(GN * 4, 0.0f);
 
@@ -373,6 +447,7 @@ int main(int argc, char* argv[])
 			if( L.visible ) P.buf = std::move(L.buf);
 			return;
 		}
+		if( auto M = MaskOf.find(L.id); M != MaskOf.end() ) ApplyMask(L.buf, M->second);
 		const bool Show = L.visible && (!L.clipping || (P.hasBase && P.baseVisible));
 		if( Show )
 		{
@@ -459,7 +534,8 @@ int main(int argc, char* argv[])
 				const bool NeedBase = !L.clipping;
 				if( Show || NeedBase )
 				{
-					const auto Px = ToGrid(L, G, CW, CH);
+					auto Px = ToGrid(L, G, CW, CH);
+					if( auto M = MaskOf.find(L.id); M != MaskOf.end() ) ApplyMask(Px, M->second);
 					if( Show )
 					{
 						BlendInto(P.buf, Px, H.Blending, L.opacity, L.clipping ? &P.base : nullptr);
@@ -484,7 +560,7 @@ int main(int argc, char* argv[])
 			bool Inside = L.visible;
 			for( const Level& Lv : Stack ) Inside = Inside && Lv.visible;
 			if( Inside && Type == sai::LayerType::Linework ) ++Linework;
-			if( Inside && Type == sai::LayerType::Mask ) ++Masks;
+			if( Inside && Type == sai::LayerType::Mask ) ++Masks;     // (masks normally come from /sublayers)
 		}
 		ById[L.id] = Layers.size();
 		Layers.push_back(std::move(L));

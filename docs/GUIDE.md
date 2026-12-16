@@ -338,10 +338,13 @@ Also:
   image at a fixed version) plus two small readers of ours in `sai/`:
   - **SAI 1 (.sai)**: SAI 1 only stores a tiny thumbnail (~150 px), so the picture is **rebuilt from the layers** the
     way SAI stacks them (`sai_layers.cpp`): folders composited on their own, clipping groups, opacity, hidden
-    layers, and the blend modes Normal, Multiply, Screen, Overlay, Luminosity, Shade, Lumi & Shade and Binary Color.
-    Checked against SAI's own export of a 57-layer drawing with nested folders, Multiply and Overlay: average
-    difference 0.2/255 (only hairline edges differ). SAI 1 stores layer positions 8 px off; the rebuild corrects
-    that. Linework (vector) and mask layers can't be drawn, so files with visible ones keep SAI's thumbnail. Every
+    layers, layer masks, and the blend modes Normal, Multiply, Screen, Overlay, Luminosity, Shade, Lumi & Shade and
+    Binary Color. Checked against SAI's own export of a 57-layer drawing with nested folders, Multiply and Overlay:
+    average difference 0.2/255 (only hairline edges differ); the same drawing with a mask on a folder: 0.17/255.
+    SAI 1 stores layer positions 8 px off; the rebuild corrects that. Masks live in the file's `sublayers`, which
+    libsai lists but doesn't decode: same tiles as paint layers, two channels forming a 16-bit value per pixel
+    (16384 = shown). Linework (vector) layers store only pen strokes and can't be drawn yet, so files with visible
+    ones keep SAI's thumbnail. Every
     painted layer is also indexed for picture search. Each layer is read in one go (libsai's own seeking re-walks
     the file for every jump, which took minutes on big layers) and shrunk before blending, so memory stays low.
   - **SAI 2 (.sai2)**: the file is shown/described by the **full-size flattened picture SAI 2 stores in it** (not a

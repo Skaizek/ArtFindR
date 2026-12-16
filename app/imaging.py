@@ -247,9 +247,9 @@ def _open_sai_file(path: Path):
     """SAI 1 / SAI 2: the whole picture, and with layer indexing on every painted layer too (for picture search only),
     one at a time.
     SAI 2 stores its full-size flattened picture, which is used as it is. SAI 1 stores only a tiny thumbnail
-    (~150 px), so its picture is rebuilt from the layers the way SAI stacks them (folders, clipping, blend modes;
-    checked against SAI's own export). If the file has visible linework or mask layers, which the rebuild can't
-    draw, SAI's thumbnail is used instead, so a preview never shows a drawing with missing lines."""
+    (~150 px), so its picture is rebuilt from the layers the way SAI stacks them (folders, clipping, blend modes,
+    masks; checked against SAI's own export). If the file has visible linework (vector) layers, which the rebuild
+    can't draw, SAI's thumbnail is used instead, so a preview never shows a drawing with missing lines."""
     sai2 = path.suffix.lower() == ".sai2"
     want_layers = _index_layers()
     whole: Picture | None = None
@@ -269,7 +269,7 @@ def _open_sai_file(path: Path):
                 prev = folder / "composite.tga"
                 missing = int(man.get("linework_layers", 0)) + int(man.get("mask_layers", 0))
                 if missing:
-                    log.info("%s: %d linework/mask layer(s) can't be rebuilt; using SAI's small thumbnail", path.name,
+                    log.info("%s: %d linework layer(s) can't be drawn; using SAI's small thumbnail", path.name,
                              missing)
                     prev = folder / "-"
             if prev.exists():
