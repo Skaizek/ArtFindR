@@ -96,16 +96,19 @@ def _likely(item_id: int, profiles: list[dict[str, Any]], k: int) -> list[dict[s
             continue
         s = 0.0
         if sketch_pct:
-            # sketch: no palette to compare; the description without colour words
+            # sketch: the look leads, the description (without colour words) only breaks ties
             ref = p.get("shape_emb") if p.get("shape_emb") is not None else p["emb"]
+            s += 2.0 * sketch_pct
             if emb is not None and ref is not None and len(ref) == len(emb):
-                s += 1.5 * float(emb @ ref)
+                s += 0.5 * float(emb @ ref)
+            scored.append((s, p))
+            continue
         else:
             if col is not None and p["hists"]:
                 s += max(float(np.minimum(col, h).sum()) for h in p["hists"])
             if emb is not None and p["emb"] is not None and len(p["emb"]) == len(emb):
                 s += 1.5 * float(emb @ p["emb"])
-        scored.append((s + (sketch_pct or 0.0), p))
+        scored.append((s, p))
     scored.sort(key=lambda t: -t[0])
     return [p for _, p in scored[:k]]
 

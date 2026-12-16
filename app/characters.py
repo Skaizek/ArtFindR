@@ -698,9 +698,11 @@ def candidates(char_id: int, limit: int) -> list[int]:
                     img_pct[k] = 0.0
                     skip[k] = True          # empty preview: never checked
                 elif int(iid) in res["low"]:
-                    # sketch / lineart: picture models judge them less reliably against coloured references, so
-                    # the description counts as much as the look, and they are never skipped
-                    img_pct[k] = max(rank[j], old_pct[k])
+                    # sketch / lineart: ranked by the look like everything else, with the description (without its
+                    # colour words, ranked among sketches) as a tie-breaker; never skipped. Test 8 on a real library:
+                    # "the better of look or description" put fewer of the confirmed sketches in the top 300 (14 of 45)
+                    # than letting the look lead (15-19), once SAI 1 files had full-size pictures.
+                    img_pct[k] = rank[j]
                 else:
                     img_pct[k] = rank[j]
                     skip[k] = rank[j] < looks.skip_share()

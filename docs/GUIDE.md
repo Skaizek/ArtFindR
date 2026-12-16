@@ -234,10 +234,11 @@ same for each character's references. Nothing is re-read from your drawing files
   AI) are left out, so the list only holds open questions for your ✓/✕.
 - **Sketches and lineart**: every reference is also compared in black and white (only for drawings without colour; coloured drawings are compared with the coloured references only, so a blue and a red dragon of the same shape don't look alike), drawings
   with almost no colour (pencil, lineart, greyscale, phone photos of sketches) are never skipped, and for them the
-  description counts as much as the look. That description score compares the sketch's AI description with the
-  character's description **without its colour words** ("black and white striped fur" → "striped fur"), and ranks
-  sketches only against other sketches. Sketches are described without colours, focusing on body features
-  (ear size, horn shape, wings, tail, markings, accessories).
+  look leads, with the AI description as a tie-breaker. That description score compares the sketch's description
+  with the character's description **without its colour words** ("black and white striped fur" → "striped fur"),
+  ranked against other sketches only. (An earlier rule, "the better of look or description", ranked fewer of the
+  confirmed sketches high in a test on a real library, once SAI 1 files had full-size pictures.) Sketches are
+  described without colours, focusing on body features (ear size, horn shape, wings, tail, markings, accessories).
 - It measures "looks alike", not "is the same character" (someone else's black-and-blue dragon looks alike too), so
   it never tags a drawing by itself: the AI's side-by-side check and your ✓/✕ still decide.
 - After it has finished the first time, press **Check again** on characters that had many misses.
