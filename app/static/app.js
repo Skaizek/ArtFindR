@@ -58,14 +58,32 @@ function snack(msg, action, fn) {
   const s = $("#snackbar");
   s.innerHTML = `<span>${esc(msg)}</span>${action ? `<button>${esc(action)}</button>` : ""}`;
   if (action) s.querySelector("button").onclick = () => { s.classList.remove("show"); fn(); };
-  s.classList.add("show");
+  // Open windows (drawing details, settings…) are drawn above the page, so re-open the message as a popover:
+  // that puts it above every window that is open now.
+  if (s.showPopover) { try { if (s.matches(":popover-open")) s.hidePopover(); s.showPopover(); } catch {} }
+  s.classList.remove("show"); void s.offsetWidth; s.classList.add("show");
   clearTimeout(snack._t); snack._t = setTimeout(() => s.classList.remove("show"), action ? 8000 : 2600);
 }
 function lightbox(src) { $("#lbImg").src = src; $("#lightbox").showModal(); }
-async function copy(text) {
-  try { await navigator.clipboard.writeText(text); }
-  catch { const ta = document.createElement("textarea"); ta.value = text; document.body.appendChild(ta); ta.select(); document.execCommand("copy"); ta.remove(); }
-  snack("Path copied to clipboard");
+async function copy(text, msg = "Path copied to clipboard") {
+  // The clipboard API only works on https:// or localhost; ArtFindR usually runs on plain http:// in the home
+  // network, so copy the old way. The helper text box goes inside the open window (drawing details is a modal
+  // window: everything outside it can't be selected, which made copying silently fail).
+  let ok = false;
+  if (navigator.clipboard && window.isSecureContext) {
+    try { await navigator.clipboard.writeText(text); ok = true; } catch { /* fall through */ }
+  }
+  if (!ok) {
+    const host = [...document.querySelectorAll("dialog[open]")].pop() || document.body;
+    const ta = document.createElement("textarea");
+    ta.value = text; ta.setAttribute("readonly", "");
+    ta.style.cssText = "position:fixed;left:-9999px;top:0;opacity:0";
+    const had = document.activeElement;
+    host.appendChild(ta); ta.focus(); ta.select();
+    try { ok = document.execCommand("copy"); } catch { ok = false; }
+    ta.remove(); had?.focus?.({ preventScroll: true });
+  }
+  snack(ok ? msg : "Couldn't copy: select the path and press Ctrl+C");
 }
 let busy = 0;
 function loading(on) { busy += on ? 1 : -1; $("#topProgress").hidden = busy <= 0; }
@@ -977,7 +995,7 @@ async function showUnreadable() {
   $("#errList").innerHTML = Object.entries(groups).sort((a, b) => b[1].length - a[1].length).map(([why, fs]) =>
     `<div class="err-group">${esc(why)} <span class="muted">· ${fs.length}</span></div>` +
     fs.map((f) => `<div class="err-row"><code title="${esc(f.detail)}">${esc(f.path)}</code>
-      <button class="btn text" onclick="navigator.clipboard.writeText(${esc(JSON.stringify(f.path))});snack('Path copied')">Copy path</button></div>`).join("")
+      <button class="btn text" onclick="copy(${esc(JSON.stringify(f.path))}, 'Path copied')">Copy path</button></div>`).join("")
   ).join("") || `<p class="muted">None.</p>`;
 }
 $("#errRetry").onclick = async () => {

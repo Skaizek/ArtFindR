@@ -402,6 +402,7 @@ dialog.viewer::backdrop { background: #000; }
   background: var(--inverse-surface); color: var(--inverse-on); box-shadow: var(--shadow-3); max-width: 480px;
   transform: translateY(24px); opacity: 0; transition: all .2s; pointer-events: none; }
 #snackbar.show { transform: none; opacity: 1; }
+#snackbar[popover] { inset: auto auto 24px 24px; margin: 0; border: 0; overflow: visible; }
 
 /* drop overlay */
 #dropzone { position: fixed; inset: 0; z-index: 40; background: var(--scrim); display: grid; place-items: center; pointer-events: none; }
