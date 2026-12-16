@@ -244,33 +244,39 @@ def _layer_pictures(man: dict, folder: Path):
 
 
 def _open_sai_file(path: Path):
-    """SAI 1 / SAI 2: the file = the picture SAI stored in it (SAI 2: its full-size flattened image, else the
-    small preview); with layer indexing on, every painted layer too (for picture search only), one at a time."""
+    """SAI 1 / SAI 2: the whole picture, and with layer indexing on every painted layer too (for picture search only),
+    one at a time.
+    SAI 2 stores its full-size flattened picture, which is used as it is. SAI 1 stores only a tiny thumbnail
+    (~150 px), so its picture is rebuilt from the layers the way SAI stacks them (folders, clipping, blend modes;
+    checked against SAI's own export). If the file has visible linework or mask layers, which the rebuild can't
+    draw, SAI's thumbnail is used instead, so a preview never shows a drawing with missing lines."""
     sai2 = path.suffix.lower() == ".sai2"
     want_layers = _index_layers()
     whole: Picture | None = None
     args = (["--preview"] if sai2 else []) + (["--layers"] if want_layers else []) + ["--layer-max", str(WORK_SIZE)]
-    if sai2:
-        args += ["--max", str(WORK_SIZE)]
-    elif not want_layers:
-        args = None   # SAI 1 without layers: the preview tool is all we need
-    res = None
-    if args is not None:
-        if not sai2:
-            args.insert(0, "--no-composite")
-        res = _run_sai_tool(path, args)
+    args += ["--max", str(WORK_SIZE)]
+    res = _run_sai_tool(path, args)
     man = folder = handle = None
     if res:
         man, folder, handle = res
         try:
             W, H = man.get("canvas", [0, 0])
-            prev = folder / "preview.tga"
-            if not prev.exists():
-                prev = folder / "preview.png"
+            if sai2:
+                prev = folder / "preview.tga"
+                if not prev.exists():
+                    prev = folder / "preview.png"
+            else:
+                prev = folder / "composite.tga"
+                missing = int(man.get("linework_layers", 0)) + int(man.get("mask_layers", 0))
+                if missing:
+                    log.info("%s: %d linework/mask layer(s) can't be rebuilt; using SAI's small thumbnail", path.name,
+                             missing)
+                    prev = folder / "-"
             if prev.exists():
                 im = Image.open(prev)
                 im.load()
-                whole = Picture(None, None, _shrink(_flatten(im)), W or im.width, H or im.height)
+                if sai2 or im.convert("RGBA").getextrema()[3][1] > 0:        # an empty rebuild (nothing visible): use the thumbnail
+                    whole = Picture(None, None, _shrink(_flatten(im)), W or im.width, H or im.height)
         except Exception:
             handle.cleanup()
             raise

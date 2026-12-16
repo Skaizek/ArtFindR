@@ -581,6 +581,11 @@ def _migrations() -> None:
         # SAI 2 files can now give their full-size picture and layers; SAI 1 reads layers differently
         db.x("UPDATE files SET status='pending' WHERE ext IN ('.sai','.sai2')")
         db.x("INSERT OR REPLACE INTO app_settings(key, value) VALUES ('migr_sai_reader_v2', 'true')")
+    if "migr_sai1_rebuild_v1" not in done:
+        # SAI 1 files: their picture is now rebuilt from the layers instead of SAI's ~150 px thumbnail. Read them
+        # again ('refresh' keeps them searchable meanwhile); a changed picture gets a new description and checks.
+        db.x("UPDATE files SET status='refresh' WHERE ext='.sai' AND status='ok'")
+        db.x("INSERT OR REPLACE INTO app_settings(key, value) VALUES ('migr_sai1_rebuild_v1', 'true')")
     if "migr_embed_flag_v1" not in done:
         # "has a text embedding" is now read from embed_model (indexed) instead of the embedding itself
         db.x("UPDATE items SET embed_model=NULL WHERE embedding IS NULL AND embed_model IS NOT NULL")

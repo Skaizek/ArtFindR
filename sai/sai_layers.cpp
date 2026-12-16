@@ -1,16 +1,19 @@
 // sai-layers: read a PaintTool SAI 1 (.sai) document with libsai and write
-//   <outdir>/composite.tga   all visible raster layers stacked with "Normal" blending
+//   <outdir>/composite.tga   the picture rebuilt from its layers, the way SAI stacks them
 //   <outdir>/layer_<n>.tga   every raster layer on its own (with --layers), hidden ones too
 //   <outdir>/manifest.json   canvas size + one entry per layer
 //
-// Only reads the input file. Approximations (by design, kept simple):
-//   * every blend mode is treated as Normal
-//   * linework (vector) layers can't be decoded by libsai yet and are skipped
-//   * masks are ignored; folders apply their visibility and opacity to their children
-//   * clipping layers are clipped to the alpha of the layer below them
+// Only reads the input file. The rebuild follows SAI's layer stack:
+//   * folders are composited on their own, then blended into the folder below (their own blend mode and opacity)
+//   * blend modes Normal, Multiply, Screen, Overlay, Luminosity, Shade, Lumi & Shade, Binary Color
+//   * clipping layers are clipped to the nearest non-clipping layer (or folder) below them in the same folder
+//   * hidden layers / folders are left out, and so are layers clipped to a hidden one
+// Not drawn: linework (vector) layers, which libsai can't decode, masks and paper texture. Visible linework and mask
+// layers are counted in the manifest ("linework_layers", "mask_layers"), so the app can fall back to SAI's own
+// thumbnail rather than show a picture with missing lines.
 //
-// With --no-composite --layers it streams: each layer is written as soon as it's decoded, so files with
-// hundreds of layers don't need hundreds of canvas-sized buffers.
+// Memory: layers are read one at a time and shrunk to the output size before blending, so even big sketchbooks
+// with hundreds of layers only need a few output-sized buffers (one per open folder).
 //
 // Raster decoding (RLE tiles) follows libsai's samples/Document.cpp by Wunkolo (MIT).
 // SPDX-License-Identifier: MIT
@@ -19,6 +22,7 @@
 #include <array>
 #include <cstdint>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <filesystem>
 #include <map>
@@ -81,15 +85,25 @@ static void RLEDecompressStride(std::byte* Dst, const std::byte* Src, std::size_
 	}
 }
 
-static std::unique_ptr<std::uint32_t[]> ReadRaster(const sai::LayerHeader& H, sai::VirtualFileEntry& F)
+// Decode a raster layer from its data, read into memory in one go. (Reading it piece by piece through libsai was
+// very slow: every Seek walks the file's page chain from the start, so big layers took minutes.)
+static std::unique_ptr<std::uint32_t[]> ReadRaster(const sai::LayerHeader& H, const std::vector<std::byte>& Data)
 {
 	constexpr std::size_t T = 32;
 	const std::size_t TX = H.Bounds.Width / T, TY = H.Bounds.Height / T;
-	if( !TX || !TY || TX * TY > 1u << 22 ) return nullptr;
-	std::vector<std::byte> TileMap(TX * TY);
-	F.Read(std::span(TileMap));
+	if( !TX || !TY || TX * TY > 1u << 22 || Data.size() < TX * TY ) return nullptr;
+	const std::byte* P = Data.data();
+	const std::byte* End = Data.data() + Data.size();
+	const std::byte* TileMap = P;
+	P += TX * TY;
+	auto U16 = [&](std::uint16_t& V) {
+		if( End - P < 2 ) return false;
+		std::memcpy(&V, P, 2);
+		P += 2;
+		return true;
+	};
 	auto Img = std::make_unique<std::uint32_t[]>(std::size_t(H.Bounds.Width) * H.Bounds.Height);
-	std::array<std::byte, 0x1000> Comp{}, Decomp{};
+	std::array<std::byte, 0x1000> Decomp{};
 	for( std::size_t ty = 0; ty < TY; ++ty )
 		for( std::size_t tx = 0; tx < TX; ++tx )
 		{
@@ -97,23 +111,25 @@ static std::unique_ptr<std::uint32_t[]> ReadRaster(const sai::LayerHeader& H, sa
 			Decomp.fill(std::byte{0});
 			std::uint8_t Ch = 0;
 			std::uint16_t Size = 0;
-			while( F.Read<std::uint16_t>(Size) == sizeof(std::uint16_t) )
+			while( U16(Size) )
 			{
-				if( Size > Comp.size() || F.Read(std::span(Comp).first(Size)) != Size ) return Img;
-				RLEDecompressStride(Decomp.data(), Comp.data(), Size, 4, 0x1000 / 4, Ch);
+				if( Size > 0x1000 || End - P < Size ) return Img;
+				RLEDecompressStride(Decomp.data(), P, Size, 4, 0x1000 / 4, Ch);
+				P += Size;
 				if( ++Ch >= 4 )
 				{
-					for( int i = 0; i < 4; i++ )
+					for( int k = 0; k < 4; k++ )
 					{
-						std::uint16_t Skip = F.Read<std::uint16_t>();
-						F.Seek(F.Tell() + Skip);
+						std::uint16_t Skip = 0;
+						if( !U16(Skip) || End - P < Skip ) return Img;
+						P += Skip;
 					}
 					break;
 				}
 			}
 			const auto* Src = reinterpret_cast<const std::uint32_t*>(Decomp.data());
-			for( std::size_t i = 0; i < T * T; i++ )
-				Img[(tx * T + i % T) + (ty * T + i / T) * H.Bounds.Width] = Src[i];
+			for( std::size_t k = 0; k < T * T; k++ )
+				Img[(tx * T + k % T) + (ty * T + k / T) * H.Bounds.Width] = Src[k];
 		}
 	return Img;
 }
@@ -190,6 +206,103 @@ static void WriteLayer(LayerInfo& L, const fs::path& OutDir, std::size_t Index, 
 	stbi_write_tga((OutDir / L.file).string().c_str(), LW, LH, 4, Small.data());
 }
 
+static std::uint32_t Tag4(const char* s) { return (std::uint32_t(s[0]) << 24) | (std::uint32_t(s[1]) << 16) | (std::uint32_t(s[2]) << 8) | std::uint32_t(s[3]); }
+
+// one blended channel, straight colours 0..1
+static inline float BlendCh(std::uint32_t Mode, float b, float s)
+{
+	switch( Mode )
+	{
+	case 0x6D756C20: return b * s;                                          // 'mul ' Multiply
+	case 0x7363726E: return b + s - b * s;                                  // 'scrn' Screen
+	case 0x6F766572: return b <= 0.5f ? 2 * b * s : 1 - 2 * (1 - b) * (1 - s); // 'over' Overlay
+	case 0x61646420: return std::min(1.0f, b + s);                          // 'add ' Luminosity (linear dodge)
+	case 0x73756220: return std::max(0.0f, b + s - 1);                      // 'sub ' Shade (linear burn)
+	case 0x61647362: return std::clamp(b + 2 * s - 1, 0.0f, 1.0f);          // 'adsb' Lumi & Shade (linear light)
+	default: return s;                                                      // Normal, Binary Color, Pass Through
+	}
+}
+
+// grid = the output picture (W x H, premultiplied RGBA floats)
+struct Grid
+{
+	std::uint32_t W = 0, H = 0;
+	double S = 1;                           // canvas pixels per output pixel
+	std::vector<float> Cnt;                 // canvas pixels that fall into each output pixel
+};
+
+// blend premultiplied source Src onto premultiplied Dst with mode/opacity, optionally masked by Mask (alpha 0..1)
+static void BlendInto(std::vector<float>& Dst, const std::vector<float>& Src, std::uint32_t Mode, float Opacity,
+                      const std::vector<float>* Mask)
+{
+	const std::size_t N = Dst.size() / 4;
+	const bool Binary = Mode == 0x6362696E; // 'cbin'
+	for( std::size_t i = 0; i < N; i++ )
+	{
+		const float* s = &Src[i * 4];
+		float sa = s[3];
+		if( sa <= 0.0f ) continue;
+		float k = Opacity * (Mask ? (*Mask)[i] : 1.0f);
+		if( k <= 0.0f ) continue;
+		float cs[3] = {s[0] / sa, s[1] / sa, s[2] / sa};
+		if( Binary ) sa = sa >= 0.5f ? 1.0f : 0.0f;
+		const float as = std::min(1.0f, sa * k);
+		float* d = &Dst[i * 4];
+		const float ab = d[3];
+		for( int c = 0; c < 3; c++ )
+		{
+			const float cb = ab > 0 ? std::clamp(d[c] / ab, 0.0f, 1.0f) : 0.0f;
+			const float B = BlendCh(Mode, cb, std::clamp(cs[c], 0.0f, 1.0f));
+			d[c] = as * (1 - ab) * cs[c] + as * ab * B + (1 - as) * d[c];
+		}
+		d[3] = as + ab * (1 - as);
+	}
+}
+
+// shrink a decoded layer (premultiplied BGRA at canvas position x,y) onto the output grid
+static std::vector<float> ToGrid(const LayerInfo& L, const Grid& G, std::uint32_t CW, std::uint32_t CH)
+{
+	std::vector<float> Out(std::size_t(G.W) * G.H * 4, 0.0f);
+	for( std::uint32_t ly = 0; ly < L.h; ly++ )
+	{
+		const std::int64_t cy = std::int64_t(L.y) + ly;
+		if( cy < 0 || cy >= CH ) continue;
+		const std::uint32_t oy = std::min(G.H - 1, std::uint32_t(cy / G.S));
+		for( std::uint32_t lx = 0; lx < L.w; lx++ )
+		{
+			const std::uint32_t px = L.pixels[std::size_t(ly) * L.w + lx];
+			if( !(px >> 24) ) continue;
+			const std::int64_t cx = std::int64_t(L.x) + lx;
+			if( cx < 0 || cx >= CW ) continue;
+			const std::uint32_t ox = std::min(G.W - 1, std::uint32_t(cx / G.S));
+			float* d = &Out[(std::size_t(oy) * G.W + ox) * 4];
+			d[0] += ((px >> 16) & 0xFF) / 255.0f; d[1] += ((px >> 8) & 0xFF) / 255.0f;
+			d[2] += (px & 0xFF) / 255.0f;         d[3] += (px >> 24) / 255.0f;
+		}
+	}
+	for( std::size_t i = 0; i < std::size_t(G.W) * G.H; i++ )
+		for( int k = 0; k < 4; k++ ) Out[i * 4 + k] /= G.Cnt[i];
+	return Out;
+}
+
+static std::vector<float> AlphaOf(const std::vector<float>& B)
+{
+	std::vector<float> A(B.size() / 4);
+	for( std::size_t i = 0; i < A.size(); i++ ) A[i] = B[i * 4 + 3];
+	return A;
+}
+
+// one open folder while streaming through the layers (the canvas itself is the bottom one)
+struct Level
+{
+	std::uint32_t id = 0, blend = 0;
+	bool visible = true, clipping = false;
+	float opacity = 1.0f;
+	std::vector<float> buf;                 // what has been stacked inside this folder so far
+	std::vector<float> base;                // alpha of the current clipping base in this folder
+	bool baseVisible = false, hasBase = false;
+};
+
 int main(int argc, char* argv[])
 {
 	if( argc < 3 )
@@ -207,6 +320,9 @@ int main(int argc, char* argv[])
 		else if( !std::strcmp(argv[i], "--layer-max") && i + 1 < argc ) LayerMax = std::max(64, std::atoi(argv[++i]));
 		else if( !std::strcmp(argv[i], "--max") && i + 1 < argc ) Max = std::max(64, std::atoi(argv[++i]));
 	}
+	// experiments (not used by the app): how clipping takes the base's opacity, folders isolated or not
+	const bool ClipWithBaseOpacity = std::getenv("SAI_CLIP_BASE_OPACITY") != nullptr;
+	const bool PassThroughFolders = std::getenv("SAI_PASS_THROUGH") != nullptr;
 	sai::Document Doc(In);
 	if( !Doc.IsOpen() )
 	{
@@ -221,10 +337,57 @@ int main(int argc, char* argv[])
 	}
 	fs::create_directories(OutDir);
 
-	// ---- read every layer (laytbl order = bottom to top)
+	Grid G;
+	G.S = std::max(1.0, double(std::max(CW, CH)) / Max);
+	G.W = std::max<std::uint32_t>(1, std::uint32_t(CW / G.S));
+	G.H = std::max<std::uint32_t>(1, std::uint32_t(CH / G.S));
+	if( WantComposite )
+	{
+		G.Cnt.assign(std::size_t(G.W) * G.H, 0.0f);
+		std::vector<float> ColCnt(G.W, 0.0f), RowCnt(G.H, 0.0f);
+		for( std::uint32_t x = 0; x < CW; x++ ) ColCnt[std::min(G.W - 1, std::uint32_t(x / G.S))] += 1;
+		for( std::uint32_t y = 0; y < CH; y++ ) RowCnt[std::min(G.H - 1, std::uint32_t(y / G.S))] += 1;
+		for( std::uint32_t y = 0; y < G.H; y++ )
+			for( std::uint32_t x = 0; x < G.W; x++ ) G.Cnt[std::size_t(y) * G.W + x] = ColCnt[x] * RowCnt[y];
+	}
+	const std::size_t GN = std::size_t(G.W) * G.H;
+
 	std::vector<LayerInfo> Layers;
 	std::map<std::uint32_t, std::size_t> ById;
-	int Skipped = 0;
+	std::map<std::uint32_t, std::uint32_t> BlendOf;
+	int Skipped = 0, Linework = 0, Masks = 0, Used = 0;
+	std::map<std::uint32_t, int> ModesUsed;
+
+	std::vector<Level> Stack(1);
+	if( WantComposite ) Stack[0].buf.assign(GN * 4, 0.0f);
+
+	// a finished folder goes into the folder below it
+	auto Close = [&]() {
+		Level L = std::move(Stack.back());
+		Stack.pop_back();
+		Level& P = Stack.back();
+		if( !WantComposite ) return;
+		if( L.blend == Tag4("pass") )
+		{
+			// a pass-through folder was stacked straight on top of what's below it: it replaces that
+			if( L.visible ) P.buf = std::move(L.buf);
+			return;
+		}
+		const bool Show = L.visible && (!L.clipping || (P.hasBase && P.baseVisible));
+		if( Show )
+		{
+			BlendInto(P.buf, L.buf, L.blend, L.opacity, L.clipping ? &P.base : nullptr);
+			++ModesUsed[L.blend];
+		}
+		if( !L.clipping )
+		{
+			P.base = AlphaOf(L.buf);
+			if( ClipWithBaseOpacity ) for( auto& a : P.base ) a *= L.opacity;
+			P.hasBase = true;
+			P.baseVisible = L.visible;
+		}
+	};
+
 	Doc.IterateLayerFiles([&](sai::VirtualFileEntry& F) {
 		const sai::LayerHeader H = F.Read<sai::LayerHeader>();
 		LayerInfo L;
@@ -233,7 +396,8 @@ int main(int argc, char* argv[])
 		L.visible = H.Visible != 0;
 		L.clipping = H.Clipping != 0;
 		L.opacity = std::clamp(H.Opacity / 100.0f, 0.0f, 1.0f); // SAI stores 0..100
-		L.x = H.Bounds.X; L.y = H.Bounds.Y; L.w = H.Bounds.Width; L.h = H.Bounds.Height;
+		// SAI 1 stores layer positions 8 px off (measured against SAI's own export: every layer lines up after it)
+		L.x = H.Bounds.X - 8; L.y = H.Bounds.Y - 8; L.w = H.Bounds.Width; L.h = H.Bounds.Height;
 		std::uint32_t Tag = 0, TagSize = 0;
 		while( F.Read<std::uint32_t>(Tag) && Tag )
 		{
@@ -249,23 +413,87 @@ int main(int argc, char* argv[])
 			else
 				F.Seek(F.Tell() + TagSize);
 		}
-		if( static_cast<sai::LayerType>(H.Type) == sai::LayerType::Layer )
+		BlendOf[L.id] = H.Blending;
+		// close the folders this entry is not inside of (entries come bottom to top, each folder before its contents)
+		if( WantComposite )
+			while( Stack.size() > 1 && Stack.back().id != L.parent ) Close();
+		const auto Type = static_cast<sai::LayerType>(H.Type);
+		if( Type == sai::LayerType::Set )
 		{
-			L.pixels = ReadRaster(H, F);
+			if( WantComposite )
+			{
+				if( PassThroughFolders || H.Blending == Tag4("pass") )
+				{
+					// pass-through: its contents go straight into the folder below; only visibility applies
+					Level Lv;
+					Lv.id = L.id; Lv.visible = L.visible; Lv.blend = Tag4("pass");
+					Lv.buf = Stack.back().buf;                  // continue on top of what's below
+					Lv.opacity = L.opacity;
+					Stack.push_back(std::move(Lv));
+				}
+				else
+				{
+					Level Lv;
+					Lv.id = L.id; Lv.visible = L.visible; Lv.clipping = L.clipping; Lv.opacity = L.opacity;
+					Lv.blend = H.Blending;
+					Lv.buf.assign(GN * 4, 0.0f);
+					Stack.push_back(std::move(Lv));
+				}
+			}
+		}
+		else if( Type == sai::LayerType::Layer )
+		{
+			std::vector<std::byte> Data(F.GetSize() > F.Tell() ? F.GetSize() - F.Tell() : 0);
+			Data.resize(F.Read(std::span(Data)));
+			L.pixels = ReadRaster(H, Data);
 			L.raster = L.pixels != nullptr;
 			if( L.raster && WantLayers )
 				WriteLayer(L, OutDir, Layers.size(), LayerMax);
-			if( !WantComposite )
-				L.pixels.reset(); // sketchbooks can have hundreds of canvas-sized layers: don't keep them
+			if( L.raster && WantComposite )
+			{
+				// visible = its own switch and every folder it is in
+				bool Inside = true;
+				for( const Level& Lv : Stack ) Inside = Inside && Lv.visible;
+				Level& P = Stack.back();
+				const bool Show = Inside && L.visible && (!L.clipping || (P.hasBase && P.baseVisible));
+				const bool NeedBase = !L.clipping;
+				if( Show || NeedBase )
+				{
+					const auto Px = ToGrid(L, G, CW, CH);
+					if( Show )
+					{
+						BlendInto(P.buf, Px, H.Blending, L.opacity, L.clipping ? &P.base : nullptr);
+						++ModesUsed[H.Blending];
+						++Used;
+					}
+					if( NeedBase )
+					{
+						P.base = AlphaOf(Px);
+						if( ClipWithBaseOpacity ) for( auto& a : P.base ) a *= L.opacity;
+						P.hasBase = true;
+						P.baseVisible = L.visible;
+					}
+				}
+			}
+			L.pixels.reset();
 		}
-		else if( static_cast<sai::LayerType>(H.Type) != sai::LayerType::Set )
-			++Skipped; // linework, masks, ...
+		else
+		{
+			++Skipped;
+			// only the ones that would show count: a hidden linework layer doesn't change the picture
+			bool Inside = L.visible;
+			for( const Level& Lv : Stack ) Inside = Inside && Lv.visible;
+			if( Inside && Type == sai::LayerType::Linework ) ++Linework;
+			if( Inside && Type == sai::LayerType::Mask ) ++Masks;
+		}
 		ById[L.id] = Layers.size();
 		Layers.push_back(std::move(L));
 		return true;
 	});
+	if( WantComposite )
+		while( Stack.size() > 1 ) Close();
 
-	// effective visibility/opacity through parent folders
+	// effective visibility/opacity through parent folders (for the manifest)
 	auto Effective = [&](const LayerInfo& L, bool& Vis) {
 		float Op = L.opacity;
 		Vis = L.visible;
@@ -282,56 +510,33 @@ int main(int argc, char* argv[])
 		return Op;
 	};
 
-	// ---- composite (premultiplied, float) onto a transparent canvas
-	std::vector<float> Canvas(WantComposite ? std::size_t(CW) * CH * 4 : 0, 0.0f);
-	std::vector<float> BaseAlpha(WantComposite ? std::size_t(CW) * CH : 0, 0.0f); // alpha of the last non-clipping layer
-	int Used = 0;
-	for( const LayerInfo& L : Layers )
-	{
-		if( !WantComposite || !L.pixels ) continue;
-		bool Vis = true;
-		const float Op = Effective(L, Vis);
-		if( !L.clipping )
-			std::fill(BaseAlpha.begin(), BaseAlpha.end(), 0.0f);
-		for( std::uint32_t ly = 0; ly < L.h; ly++ )
-		{
-			const std::int64_t cy = std::int64_t(L.y) + ly;
-			if( cy < 0 || cy >= CH ) continue;
-			for( std::uint32_t lx = 0; lx < L.w; lx++ )
-			{
-				const std::int64_t cx = std::int64_t(L.x) + lx;
-				if( cx < 0 || cx >= CW ) continue;
-				const std::uint32_t px = L.pixels[std::size_t(ly) * L.w + lx];
-				float a = (px >> 24) / 255.0f;
-				const std::size_t ci = std::size_t(cy) * CW + std::size_t(cx);
-				if( !L.clipping ) BaseAlpha[ci] = Vis ? a * Op : 0.0f;
-				if( !Vis || a <= 0.0f ) continue;
-				float k = Op;
-				if( L.clipping ) k *= BaseAlpha[ci] > 0.0f ? std::min(1.0f, BaseAlpha[ci] / std::max(1e-6f, Op)) : 0.0f;
-				if( k <= 0.0f ) continue;
-				const float r = ((px >> 16) & 0xFF) / 255.0f * k, g = ((px >> 8) & 0xFF) / 255.0f * k,
-				            b = (px & 0xFF) / 255.0f * k;
-				a *= k;
-				float* d = &Canvas[ci * 4];
-				d[0] = r + d[0] * (1 - a);
-				d[1] = g + d[1] * (1 - a);
-				d[2] = b + d[2] * (1 - a);
-				d[3] = a + d[3] * (1 - a);
-			}
-		}
-		if( Vis ) ++Used;
-	}
 	std::uint32_t OW = 0, OH = 0;
 	if( WantComposite )
 	{
-		const auto Comp = Downscale(Canvas, CW, CH, OW, OH, Max);
-		stbi_write_tga((OutDir / "composite.tga").string().c_str(), OW, OH, 4, Comp.data());
+		OW = G.W; OH = G.H;
+		std::vector<std::uint8_t> Out(GN * 4);
+		const auto& C = Stack[0].buf;
+		for( std::size_t i = 0; i < GN; i++ )
+		{
+			const float a = C[i * 4 + 3];
+			for( int k = 0; k < 3; k++ )
+				Out[i * 4 + k] = a > 1e-6f ? std::uint8_t(std::clamp(C[i * 4 + k] / a * 255.0f + 0.5f, 0.0f, 255.0f)) : 0;
+			Out[i * 4 + 3] = std::uint8_t(std::clamp(a * 255.0f + 0.5f, 0.0f, 255.0f));
+		}
+		stbi_write_tga((OutDir / "composite.tga").string().c_str(), OW, OH, 4, Out.data());
 	}
 
 	// ---- manifest (+ individual layers)
+	std::string Modes;
+	for( auto& [m, n] : ModesUsed )
+	{
+		char b[5] = {char(m >> 24), char(m >> 16), char(m >> 8), char(m), 0};
+		Modes += std::string(Modes.empty() ? "" : ",") + "\"" + JsonEscape(b) + "\":" + std::to_string(n);
+	}
 	std::string J = "{\"canvas\":[" + std::to_string(CW) + "," + std::to_string(CH) + "],\"composite\":[" +
 	                std::to_string(OW) + "," + std::to_string(OH) + "],\"layers_used\":" + std::to_string(Used) +
-	                ",\"skipped_layers\":" + std::to_string(Skipped) + ",\"layers\":[";
+	                ",\"skipped_layers\":" + std::to_string(Skipped) + ",\"linework_layers\":" + std::to_string(Linework) +
+	                ",\"mask_layers\":" + std::to_string(Masks) + ",\"blend_modes\":{" + Modes + "},\"layers\":[";
 	int n = 0;
 	for( std::size_t i = 0; i < Layers.size(); i++ )
 	{

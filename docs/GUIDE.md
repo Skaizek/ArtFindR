@@ -336,8 +336,14 @@ Also:
 - **Krita / OpenRaster / Procreate**: read from the flattened preview stored inside the file.
 - **PaintTool SAI .sai / .sai2**: read with [libsai](https://github.com/Wunkolo/libsai) (MIT, built into the Docker
   image at a fixed version) plus two small readers of ours in `sai/`:
-  - **SAI 1 (.sai)**: the file is shown/described by the preview SAI stores in it; every painted layer is indexed
-    for picture search (`sai_layers.cpp`).
+  - **SAI 1 (.sai)**: SAI 1 only stores a tiny thumbnail (~150 px), so the picture is **rebuilt from the layers** the
+    way SAI stacks them (`sai_layers.cpp`): folders composited on their own, clipping groups, opacity, hidden
+    layers, and the blend modes Normal, Multiply, Screen, Overlay, Luminosity, Shade, Lumi & Shade and Binary Color.
+    Checked against SAI's own export of a 57-layer drawing with nested folders, Multiply and Overlay: average
+    difference 0.2/255 (only hairline edges differ). SAI 1 stores layer positions 8 px off; the rebuild corrects
+    that. Linework (vector) and mask layers can't be drawn, so files with visible ones keep SAI's thumbnail. Every
+    painted layer is also indexed for picture search. Each layer is read in one go (libsai's own seeking re-walks
+    the file for every jump, which took minutes on big layers) and shrunk before blending, so memory stays low.
   - **SAI 2 (.sai2)**: the file is shown/described by the **full-size flattened picture SAI 2 stores in it** (not a
     rebuild). libsai's decoder for it crashed on real files (a row buffer too small for zero-runs); fixed in
     `sai2_layers.cpp`. Layers are indexed too: libsai doesn't decode SAI 2 layer pixels at all, so the format was worked
@@ -347,7 +353,7 @@ Also:
     layer pixel-for-pixel identical.
   - Files with hundreds of layers are read one layer at a time (memory stays around 200–400 MB).
   - Check a file by hand: `docker exec artfindr /opt/libsai/sai2-layers "/drawings/path/file.sai2" /tmp/x --layers --preview`
-    (for .sai: `/opt/libsai/sai-layers ... /tmp/x --layers --no-composite`), then look at `/tmp/x`.
+    (for .sai: `/opt/libsai/sai-layers ... /tmp/x --layers`; `composite.tga` is the rebuilt picture), then look at `/tmp/x`.
 
 ### Layers (PSD, PSB, SAI, SAI 2, Clip Studio, GIMP)
 *Settings → Index layers* (on by default). Made for sketchbook files where every layer is its own drawing:
