@@ -232,7 +232,35 @@ def _parse_json(text: str) -> dict[str, Any]:
                 return json.loads(m.group(0))
             except json.JSONDecodeError:
                 pass
+    # an answer that was cut off (it ran out of room): rescue what's there instead of keeping the raw text
+    salvaged = _salvage_json(text)
+    if salvaged:
+        return salvaged
     return {"description": text[:800], "tags": [], "characters": []}
+
+
+def _salvage_json(text: str) -> dict[str, Any] | None:
+    """Read the fields of an unfinished JSON answer: whole strings, and the last one even if it was cut off."""
+    if not text.lstrip().startswith("{"):
+        return None
+    out: dict[str, Any] = {}
+    for key in ("description", "features", "right", "reason"):
+        m = re.search(rf'"{key}"\s*:\s*"((?:[^"\\]|\\.)*)("|$)', text, re.S)
+        if m:
+            val = m.group(1)
+            try:
+                val = json.loads(f'"{val}"')
+            except json.JSONDecodeError:
+                val = val.replace('\\n', ' ').replace('\\"', '"')
+            if not m.group(2):        # cut off mid-sentence: end at the last full sentence
+                cut = max(val.rfind(". "), val.rfind(".\n"))
+                val = val[:cut + 1] if cut > 40 else val
+            out[key] = val.strip()
+    for key in ("tags", "characters"):
+        m = re.search(rf'"{key}"\s*:\s*\[(.*?)(\]|$)', text, re.S)
+        if m:
+            out[key] = [json.loads(f'"{x}"') if "\\" in x else x for x in re.findall(r'"((?:[^"\\]|\\.)*)"', m.group(1))]
+    return out or None
 
 
 CAPTION_SCHEMA = {
@@ -281,8 +309,13 @@ description: 3-5 plain sentences. Start with the figures: for each one, what kin
 tags: 10-25 short lowercase keywords (single words or 2-word phrases): creature type, body features (e.g. large ears, curved horns, bat wings, striped tail), clothing and accessories, {colour_tags}actions, held objects, setting, art stage, composition (portrait, full body, character sheet, comic page...).
 {sketch_note}{_characters_block(characters)}
 File name hint (may be meaningless): {path_hint}"""
-    raw = _chat(prompt, [jpeg], CAPTION_SCHEMA)
+    raw = _chat(prompt, [jpeg], CAPTION_SCHEMA, num_predict=1000)
     data = _parse_json(raw)
+    if not str(data.get("description") or "").strip():
+        # an empty description now and then: ask once more, a little less strictly
+        data2 = _parse_json(_chat(prompt, [jpeg], CAPTION_SCHEMA, temperature=0.5, num_predict=1000))
+        if str(data2.get("description") or "").strip():
+            data = data2
     raw_tags = data.get("tags") or []
     if isinstance(raw_tags, str):          # one text instead of a list: split it, never into letters
         raw_tags = re.split(r"[,;\n]", raw_tags)
