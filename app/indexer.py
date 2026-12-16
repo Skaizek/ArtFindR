@@ -440,14 +440,17 @@ def _indexer_loop() -> None:
                 pool_setup = (n, settings.llm_image_size)
                 log.info("indexing now with %d worker process%s, previews %d px", n, "es" if n > 1 else "",
                          settings.llm_image_size)
-            if not running and (state.scan_requested.is_set()
-                                or (settings.rescan_minutes > 0 and time.time() >= next_auto)):
+            scan_due = state.scan_requested.is_set() or (settings.rescan_minutes > 0 and time.time() >= next_auto)
+            if not running and scan_due:
                 state.scan_requested.clear()
                 scan()
                 next_auto = time.time() + settings.rescan_minutes * 60
+                scan_due = False
             busy = {fid for fid, _ in running.values()}
             solo_running = any(fid in solo for fid in busy)
-            if len(running) < n and not solo_running:
+            # a scan is waiting (e.g. folders were just excluded): start no new files, so the ones being read
+            # finish and the scan runs within moments, even during a long re-read
+            if len(running) < n and not solo_running and not scan_due:
                 layers = imaging._index_layers()
                 # new/changed files first; then, in the background, files whose search data is out of date
                 todo = db.q("SELECT id, path, size FROM files WHERE status='pending' ORDER BY mtime DESC LIMIT ?",
