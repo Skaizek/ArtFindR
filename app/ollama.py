@@ -283,14 +283,22 @@ tags: 10-25 short lowercase keywords (single words or 2-word phrases): creature 
 File name hint (may be meaningless): {path_hint}"""
     raw = _chat(prompt, [jpeg], CAPTION_SCHEMA)
     data = _parse_json(raw)
-    tags = [str(t).strip().lower() for t in data.get("tags", []) if str(t).strip()]
+    raw_tags = data.get("tags") or []
+    if isinstance(raw_tags, str):          # one text instead of a list: split it, never into letters
+        raw_tags = re.split(r"[,;\n]", raw_tags)
+    elif not isinstance(raw_tags, list):
+        raw_tags = []
+    tags = [str(t).strip().strip("-•* ").lower() for t in raw_tags if len(str(t).strip()) > 1]
     known = {c["name"].lower(): c["name"] for c in characters}
     for c in characters:
         for a in (c.get("aliases") or "").split(","):
             if a.strip():
                 known[a.strip().lower()] = c["name"]
     chars = []
-    for ch in data.get("characters", []) or []:
+    raw_chars = data.get("characters") or []
+    if isinstance(raw_chars, str):
+        raw_chars = re.split(r"[,;\n]", raw_chars)
+    for ch in raw_chars if isinstance(raw_chars, list) else []:
         name = known.get(str(ch).strip().lower())
         if name and name not in chars:
             chars.append(name)
