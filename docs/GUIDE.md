@@ -343,8 +343,12 @@ Also:
     average difference 0.2/255 (only hairline edges differ); the same drawing with a mask on a folder: 0.17/255.
     SAI 1 stores layer positions 8 px off; the rebuild corrects that. Masks live in the file's `sublayers`, which
     libsai lists but doesn't decode: same tiles as paint layers, two channels forming a 16-bit value per pixel
-    (16384 = shown). Linework (vector) layers store only pen strokes and can't be drawn yet, so files with visible
-    ones keep SAI's thumbnail. Every
+    (16384 = shown). Linework (vector) layers store only pen strokes (points with position, pressure and a
+    smooth/corner flag, plus pen size and colour per stroke); they're drawn the way SAI draws them: a curve through
+    the points, thickness = size / 2 x pressure changing linearly between points, soft round dots stamped densely
+    along it (hard sides, soft ends). Checked against SAI's export of a test file with pen sizes 3-180, seven
+    colours, pressure tapers and corners (average difference 1/255), and of the 57-layer drawing with its lineart
+    as a vector layer (1.1/255; only line edges differ). Every
     painted layer is also indexed for picture search. Each layer is read in one go (libsai's own seeking re-walks
     the file for every jump, which took minutes on big layers) and shrunk before blending, so memory stays low.
   - **SAI 2 (.sai2)**: the file is shown/described by the **full-size flattened picture SAI 2 stores in it** (not a

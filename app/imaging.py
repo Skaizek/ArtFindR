@@ -248,8 +248,8 @@ def _open_sai_file(path: Path):
     one at a time.
     SAI 2 stores its full-size flattened picture, which is used as it is. SAI 1 stores only a tiny thumbnail
     (~150 px), so its picture is rebuilt from the layers the way SAI stacks them (folders, clipping, blend modes,
-    masks; checked against SAI's own export). If the file has visible linework (vector) layers, which the rebuild
-    can't draw, SAI's thumbnail is used instead, so a preview never shows a drawing with missing lines."""
+    masks, vector linework; checked against SAI's own exports). If the rebuild fails or comes out empty, SAI's
+    thumbnail is used instead."""
     sai2 = path.suffix.lower() == ".sai2"
     want_layers = _index_layers()
     whole: Picture | None = None

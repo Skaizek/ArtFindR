@@ -9,8 +9,9 @@
 //   * clipping layers are clipped to the nearest non-clipping layer (or folder) below them in the same folder
 //   * hidden layers / folders are left out, and so are layers clipped to a hidden one
 //   * layer masks (on layers and folders), decoded from /sublayers (libsai doesn't read their pixels)
-// Not drawn: linework (vector) layers, which libsai can't decode, and paper texture. Visible linework layers
-// are counted in the manifest ("linework_layers", "mask_layers"), so the app can fall back to SAI's own
+//   * linework (vector) layers: their pen strokes are drawn (see DrawLinework)
+// Not drawn: paper texture. Linework layers only count as missing ("linework_layers" in the manifest) when the
+// picture isn't rebuilt (--no-composite); the app then keeps SAI's thumbnail ("linework_layers", "mask_layers"), so the app can fall back to SAI's own
 // thumbnail rather than show a picture with missing lines.
 //
 // Memory: layers are read one at a time and shrunk to the output size before blending, so even big sketchbooks
@@ -337,6 +338,95 @@ static void ApplyMask(std::vector<float>& Buf, const std::vector<float>& M)
 		for( int k = 0; k < 4; k++ ) Buf[i * 4 + k] *= M[i];
 }
 
+// ---- linework (vector) layers
+// SAI 1 stores only the pen strokes. Format, worked out from real files (no public description exists):
+//   per stroke: u32 id, u32 16 (bytes per point), u32 point count, u32 ?, then a 26-byte header
+//   (pen size at bytes 2-3; colour as 0x80,B,0x80,G,0x80,R at bytes 14-19), then the points:
+//   i32 x, i32 y (16.16 fixed, canvas pixels + 8), u32 pressure (65536 = 1), u32 flags (bit 15: smooth point,
+//   otherwise a sharp corner).
+// Drawn like SAI: a curve through smooth points (straight into corners), thickness changing linearly between
+// points (radius = size / 2 x pressure), round soft-edged dots stamped densely along it; where hundreds overlap
+// (the sides) the edge is hard, at the ends it stays soft. Checked against SAI's own export of a test file with
+// sizes 3-180, seven colours, pressure tapers and corners: average difference ~1/255.
+static void DrawLinework(const std::vector<std::byte>& Data, const Grid& G, std::vector<float>& Px)
+{
+	struct Pt { double x, y, p; bool smooth; };
+	std::size_t P = 0;
+	auto U32 = [&](std::size_t At) { std::uint32_t V; std::memcpy(&V, Data.data() + At, 4); return V; };
+	std::vector<float> T;
+	while( P + 42 <= Data.size() )
+	{
+		const std::uint32_t PointSize = U32(P + 4), N = U32(P + 8);
+		if( PointSize != 16 || !N || P + 42 + std::size_t(N) * 16 > Data.size() ) break;
+		const std::byte* H = Data.data() + P + 16;
+		const double Size = double(std::to_integer<std::uint8_t>(H[2]) | (std::to_integer<std::uint8_t>(H[3]) << 8));
+		const float Col[3] = {std::to_integer<std::uint8_t>(H[19]) / 255.0f, std::to_integer<std::uint8_t>(H[17]) / 255.0f,
+		                      std::to_integer<std::uint8_t>(H[15]) / 255.0f};
+		std::vector<Pt> Pts(N);
+		for( std::uint32_t i = 0; i < N; i++ )
+		{
+			std::int32_t X, Y;
+			const std::size_t A = P + 42 + std::size_t(i) * 16;
+			std::memcpy(&X, Data.data() + A, 4);
+			std::memcpy(&Y, Data.data() + A + 4, 4);
+			Pts[i] = {X / 65536.0 - 8, Y / 65536.0 - 8, U32(A + 8) / 65536.0, (U32(A + 12) & 0x8000) != 0};
+		}
+		P += 42 + std::size_t(N) * 16;
+		// path: Catmull-Rom between points, straight into corners; pressure linear
+		std::vector<Pt> Path;
+		for( std::size_t i = 0; i + 1 < Pts.size(); i++ )
+		{
+			const Pt& p1 = Pts[i]; const Pt& p2 = Pts[i + 1];
+			const Pt& p0 = (i > 0 && p1.smooth) ? Pts[i - 1] : p1;
+			const Pt& p3 = (i + 2 < Pts.size() && p2.smooth) ? Pts[i + 2] : p2;
+			const int L = std::max(1, int(std::hypot(p2.x - p1.x, p2.y - p1.y) / 0.25));
+			for( int k = 0; k < L; k++ )
+			{
+				const double t = double(k) / L, t2 = t * t, t3 = t2 * t;
+				auto C = [&](double a, double b, double c, double d) {
+					return 0.5 * (2 * b + (-a + c) * t + (2 * a - 5 * b + 4 * c - d) * t2 + (-a + 3 * b - 3 * c + d) * t3);
+				};
+				Path.push_back({C(p0.x, p1.x, p2.x, p3.x), C(p0.y, p1.y, p2.y, p3.y), p1.p + (p2.p - p1.p) * t, true});
+			}
+		}
+		Path.push_back(Pts.back());
+		// stamps: soft-edged dots (edge fades over 45 % of the radius), piled up
+		T.assign(std::size_t(G.W) * G.H, 1.0f);
+		std::uint32_t bx0 = G.W, by0 = G.H, bx1 = 0, by1 = 0;
+		double Acc = 1e9;
+		for( std::size_t i = 0; i < Path.size(); i++ )
+		{
+			const double r = Size / 2 * std::max(0.0, Path[i].p);
+			if( i ) Acc += std::hypot(Path[i].x - Path[i - 1].x, Path[i].y - Path[i - 1].y);
+			if( !(Acc >= std::max(0.25, 0.005 * r) || i + 1 == Path.size()) || r <= 0 ) continue;
+			Acc = 0;
+			const double gx = Path[i].x / G.S, gy = Path[i].y / G.S, gr = r / G.S;
+			const double w = std::max(1.0, 0.45 * gr);
+			const int x0 = std::max(0, int(gx - gr - 1)), x1 = std::min(int(G.W) - 1, int(gx + gr + 1));
+			const int y0 = std::max(0, int(gy - gr - 1)), y1 = std::min(int(G.H) - 1, int(gy + gr + 1));
+			for( int y = y0; y <= y1; y++ )
+				for( int x = x0; x <= x1; x++ )
+				{
+					const double d = std::hypot(x + 0.5 - gx, y + 0.5 - gy);
+					const double a = std::clamp((gr - d) / w, 0.0, 1.0);
+					if( a > 0 ) T[std::size_t(y) * G.W + x] *= float(1 - a);
+				}
+			bx0 = std::min<std::uint32_t>(bx0, x0); by0 = std::min<std::uint32_t>(by0, y0);
+			bx1 = std::max<std::uint32_t>(bx1, x1); by1 = std::max<std::uint32_t>(by1, y1);
+		}
+		for( std::uint32_t y = by0; y <= by1 && y < G.H; y++ )
+			for( std::uint32_t x = bx0; x <= bx1 && x < G.W; x++ )
+			{
+				const std::size_t i = std::size_t(y) * G.W + x;
+				const float a = 1 - T[i];
+				if( a <= 0 ) continue;
+				float* d = &Px[i * 4];
+				for( int c = 0; c < 3; c++ ) d[c] = Col[c] * a + d[c] * (1 - a);
+				d[3] = a + d[3] * (1 - a);
+			}
+	}
+}
+
 static std::vector<float> AlphaOf(const std::vector<float>& B)
 {
 	std::vector<float> A(B.size() / 4);
@@ -552,6 +642,32 @@ int main(int argc, char* argv[])
 				}
 			}
 			L.pixels.reset();
+		}
+		else if( Type == sai::LayerType::Linework && WantComposite )
+		{
+			// vector strokes: drawn into an output-sized picture, then stacked like a paint layer
+			std::vector<std::byte> Data(F.GetSize() > F.Tell() ? F.GetSize() - F.Tell() : 0);
+			Data.resize(F.Read(std::span(Data)));
+			bool Inside = true;
+			for( const Level& Lv : Stack ) Inside = Inside && Lv.visible;
+			Level& P = Stack.back();
+			const bool Show = Inside && L.visible && (!L.clipping || (P.hasBase && P.baseVisible));
+			std::vector<float> Px(GN * 4, 0.0f);
+			DrawLinework(Data, G, Px);
+			if( auto M = MaskOf.find(L.id); M != MaskOf.end() ) ApplyMask(Px, M->second);
+			if( Show )
+			{
+				BlendInto(P.buf, Px, H.Blending, L.opacity, L.clipping ? &P.base : nullptr);
+				++ModesUsed[H.Blending];
+				++Used;
+			}
+			if( !L.clipping )
+			{
+				P.base = AlphaOf(Px);
+				if( ClipWithBaseOpacity ) for( auto& a : P.base ) a *= L.opacity;
+				P.hasBase = true;
+				P.baseVisible = L.visible;
+			}
 		}
 		else
 		{
