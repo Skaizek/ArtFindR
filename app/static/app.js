@@ -653,6 +653,27 @@ renderRefs();
 const pct = (a, b) => (b ? Math.round((a / b) * 100) : 0);
 const meter = (a, b) => `<div class="meter"><i style="width:${pct(a, b)}%"></i></div>`;
 let lastStatus = null;
+// bottom-left progress rows: a row that's no longer reported (or reached its total) is shown once more, full,
+// with a fold-away animation, then dropped
+let dsShown = {};
+function dsRows(rows) {
+  const now = {};
+  let html = "";
+  for (const r of rows) {
+    if (r.total && r.done >= r.total) continue;
+    now[r.key] = r;
+    html += `<div class="ds-row"><div class="lbl"><span>${r.label}</span><span>${r.done.toLocaleString()} / ${r.total.toLocaleString()}${r.extra || ""}</span></div>${meter(r.done, r.total)}</div>`;
+  }
+  for (const [k, r] of Object.entries(dsShown)) {
+    if (now[k] || r.closing) continue;
+    html += `<div class="ds-row closing"><div class="lbl"><span>${r.label}</span><span>${ic("check")}Done</span></div>${meter(1, 1)}</div>`;
+    now[k] = { ...r, closing: true };
+  }
+  // rows that have finished closing are forgotten on the next round
+  for (const k of Object.keys(now)) if (now[k].closing && dsShown[k]?.closing) delete now[k];
+  dsShown = now;
+  return html;
+}
 async function loadStatus() {
   let s;
   try { s = await api("/api/status"); } catch {
@@ -679,14 +700,22 @@ async function loadStatus() {
 
   const busyNow = i.scanning || i.indexing_file || i.captioning_file || window.__build?.state === "running";
   $("#drawerStatus").classList.toggle("busy", !!busyNow);
-  $("#drawerStatus").innerHTML = `<span class="ds-spin" title="Working…"></span>
-    <div class="lbl"><span>Files indexed</span><span>${i.files_ok} / ${i.files - (i.files_error || 0)}${skippedIcon(i)}</span></div>${meter(i.files_ok, i.files - (i.files_error || 0))}
-    <div class="lbl"><span>Described by AI</span><span>${i.captioned} / ${i.items}</span></div>${meter(i.captioned, i.items)}
-    ${!i.auto_describe && !i.describe_now && i.describe_pending ? `<div class="now">AI descriptions: manual · ${i.describe_pending} waiting</div>` : ""}
-    ${i.views ? `<div class="lbl" style="margin-top:12px"><span>${i.views.size ? `Building ${i.views.size} px previews` : "Removing previews"}</span><span>${i.views.done.toLocaleString()} / ${i.views.total.toLocaleString()}</span></div>${meter(i.views.done, i.views.total)}` : ""}
-    ${i.files_refresh && !i.views ? `<div class="now" title="Picture search got better at sketches and lineart. Your files are read again in the background; search works meanwhile and your tags are kept.">Updating picture search · ${i.files_refresh.toLocaleString()} files left</div>` : ""}
-    ${i.scanning ? `<div class="now">Scanning folders…</div>` : i.indexing_file ? `<div class="now">Reading ${short(i.indexing_file)}${i.indexing_alone ? ` (big file, alone)` : i.indexing_count > 1 ? ` + ${i.indexing_count - 1} more` : ""}</div>`
-      : i.captioning_file ? `<div class="now">AI: ${short(i.captioning_file)}</div>` : ""}
+  // progress bars only for work that is going on; a finished one shows full for a moment, then folds away
+  const filesTotal = i.files - (i.files_error || 0);
+  const rows = [];
+  if (i.files_ok < filesTotal) rows.push({ key: "files", label: "Files indexed", done: i.files_ok, total: filesTotal, extra: skippedIcon(i) });
+  if (i.captioned < i.items && (i.auto_describe || i.describe_now)) rows.push({ key: "ai", label: "Described by AI", done: i.captioned, total: i.items });
+  if (i.views) rows.push({ key: "views", label: i.views.size ? `Building ${i.views.size} px previews` : "Removing previews", done: i.views.done, total: i.views.total });
+  const rowsHtml = dsRows(rows);
+  const lines = [
+    !i.auto_describe && !i.describe_now && i.describe_pending ? `<div class="now">AI descriptions: manual · ${i.describe_pending} waiting</div>` : "",
+    i.files_refresh && !i.views ? `<div class="now" title="Your files are read again in the background (for example after an update that reads them better); search works meanwhile and your tags are kept.">Re-reading files · ${i.files_refresh.toLocaleString()} left</div>` : "",
+    i.scanning ? `<div class="now">Scanning folders…</div>` : i.indexing_file ? `<div class="now">Reading ${short(i.indexing_file)}${i.indexing_alone ? ` (big file, alone)` : i.indexing_count > 1 ? ` + ${i.indexing_count - 1} more` : ""}</div>`
+      : i.captioning_file ? `<div class="now">AI: ${short(i.captioning_file)}</div>` : "",
+  ].join("");
+  const idle = !rowsHtml && !lines && window.__build?.state !== "running";
+  $("#drawerStatus").innerHTML = `<span class="ds-spin" title="Working…"></span>${rowsHtml}${lines}
+    ${idle ? `<div class="now ds-idle">${ic("check")}Everything is up to date · ${i.files_ok.toLocaleString()} files</div>` : ""}
     <div class="now" style="opacity:.6">ArtFindR ${esc(s.version || "")}</div>`;
 
   const t = $("#describeBtn");

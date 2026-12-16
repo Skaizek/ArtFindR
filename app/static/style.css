@@ -482,3 +482,12 @@ details.set-group[open] > summary::before { transform: rotate(90deg); }
 .skip-ic:hover { opacity: 1; }
 .setting > .seg, .setting > .set-actions { flex: none; width: max-content; }
 .seg button { flex: none; white-space: nowrap; }
+/* bottom-left panel: rows fold away when their work is done */
+.drawer-status .ds-row { overflow: hidden; max-height: 60px; }
+.drawer-status .ds-row:first-child .lbl { margin-top: 0; }
+.drawer-status .ds-row.closing { animation: ds-fold .7s ease .9s forwards; }
+.drawer-status .ds-row.closing .lbl span:last-child { color: var(--primary); display: inline-flex; gap: 4px; align-items: center; }
+.drawer-status .ds-row.closing i, .drawer-status .ds-idle i { width: 14px; height: 14px; }
+.drawer-status .ds-idle { display: flex; gap: 6px; align-items: center; margin-top: 0; }
+@keyframes ds-fold { to { max-height: 0; opacity: 0; } }
+.drawer-status .ds-row + .ds-row { margin-top: 12px; }
