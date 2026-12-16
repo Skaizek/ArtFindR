@@ -56,12 +56,30 @@
     <div class="results-head">
       <div id="queryImage"></div>
       <div id="queryInfo"></div>
+      <div class="sort-wrap" id="sortWrap" hidden>
+        <button type="button" class="btn text sm sort-btn" id="sortBtn" aria-haspopup="true"><i data-i="sort"></i><span id="sortLabel">Date modified</span></button>
+        <div class="sort-menu" id="sortMenu" hidden>
+          <div class="sm-h">Sort by</div>
+          <button type="button" data-sort="relevance">Best match</button>
+          <button type="button" data-sort="name">Name</button>
+          <button type="button" data-sort="modified">Date modified</button>
+          <button type="button" data-sort="created" title="When the file was created on the NAS. For files synced or copied there, that's when the copy arrived.">Date created</button>
+          <div class="sm-h">Order</div>
+          <button type="button" data-order="asc">Ascending</button>
+          <button type="button" data-order="desc">Descending</button>
+        </div>
+      </div>
     </div>
     <div id="results" class="grid"></div>
     <div id="more" class="more"><span class="spinner" id="moreSpin" hidden></span></div>
 
     <h2 class="section-title" id="similarTitle" hidden>Drawings with similar content</h2>
     <div id="similar" class="grid"></div>
+    <div id="othersWrap" hidden>
+      <h2 class="section-title others-title"><span id="othersTitle"></span>
+        <button type="button" class="btn tonal sm" id="othersShow">Show</button></h2>
+      <div id="others" class="grid" hidden></div>
+    </div>
   </section>
 
   <section id="tab-characters" hidden>

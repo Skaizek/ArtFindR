@@ -221,7 +221,7 @@ dialog.lightbox img { max-width: 92vw; max-height: 92vh; display: block; border-
 .scan.err { background: var(--error-container); color: var(--on-error-container); }
 .scan details { margin-top: 6px; font-size: 12px; opacity: .85; word-break: break-word; } .scan summary { cursor: pointer; }
 .btn.sm { height: 36px; padding: 0 16px; font-size: 13px; }
-#similarTitle .muted { font-weight: 400; font-size: 13px; margin-left: 8px; }
+#similarTitle .muted, #othersTitle .muted { font-weight: 400; font-size: 13px; margin-left: 8px; }
 
 /* build everything */
 .build { background: var(--s); margin-bottom: 16px; padding: 20px 24px; max-width: 980px; }
@@ -533,3 +533,17 @@ details.excl-sec > summary .n { margin-left: auto; font-family: inherit; font-si
 .excl-btn span { max-width: 0; overflow: hidden; white-space: nowrap; opacity: 0; transition: max-width .35s ease, opacity .25s, margin .35s; }
 .excl-btn.open { padding: 0 16px 0 10px; }
 .excl-btn.open span { max-width: 160px; opacity: 1; margin-left: 8px; }
+
+/* sort button, on the right of the results line */
+.results-head .sort-wrap { margin-left: auto; position: relative; flex: none; }
+.sort-btn i { width: 18px; height: 18px; }
+.sort-menu { position: absolute; right: 0; top: 42px; z-index: 30; min-width: 200px; padding: 6px 0; border-radius: 12px;
+  background: var(--md-surface-container-high, #2b2b2f); box-shadow: 0 4px 16px rgba(0,0,0,.4); display: flex; flex-direction: column; }
+.sort-menu .sm-h { font-size: 12px; color: var(--on-surface-v); padding: 8px 16px 4px; }
+.sort-menu .sm-h + button { margin-top: 0; }
+.sort-menu button { text-align: left; padding: 9px 16px 9px 36px; border: 0; background: none; color: var(--on-surface);
+  font: inherit; font-size: 14px; cursor: pointer; position: relative; }
+.sort-menu button:hover { background: var(--s-high, #333); }
+.sort-menu button.on::before { content: "✓"; position: absolute; left: 14px; color: var(--primary); }
+.sort-menu button[hidden] { display: none; }
+.others-title { display: flex; align-items: center; gap: 12px; }

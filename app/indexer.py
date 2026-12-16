@@ -214,6 +214,19 @@ try:
     db.x("ALTER TABLE files ADD COLUMN qhash TEXT")
 except Exception:
     pass
+try:
+    db.x("ALTER TABLE files ADD COLUMN created REAL")     # creation ("birth") time, for sorting by date created
+except Exception:
+    pass
+
+
+def _created(path: str, mtime: float) -> float:
+    """When the file was created; the date modified if the file system doesn't record it."""
+    from .fileinfo import birth_time
+    try:
+        return birth_time(path) or mtime
+    except OSError:
+        return mtime
 
 
 def scan() -> dict[str, int]:
@@ -273,8 +286,8 @@ def scan() -> dict[str, int]:
                 p = Path(path)
                 if k is None:
                     c.execute(
-                        "INSERT INTO files(path, dir, stem, ext, size, mtime, status) VALUES (?,?,?,?,?,?, 'pending')",
-                        (path, str(p.parent), p.stem.lower(), p.suffix.lower(), size, mtime),
+                        "INSERT INTO files(path, dir, stem, ext, size, mtime, status, created) VALUES (?,?,?,?,?,?, 'pending', ?)",
+                        (path, str(p.parent), p.stem.lower(), p.suffix.lower(), size, mtime, _created(path, mtime)),
                     )
                     new += 1
                 elif path in same_content:
@@ -284,6 +297,14 @@ def scan() -> dict[str, int]:
                     c.execute("UPDATE files SET size=?, mtime=?, status='pending', error=NULL WHERE id=?",
                               (size, mtime, k["id"]))
                     changed += 1
+        # creation dates for files indexed before they were recorded (once)
+        missing = db.q("SELECT id, path, mtime FROM files WHERE created IS NULL")
+        if missing:
+            with db.tx() as c:
+                for r in missing:
+                    if r["path"] in found:
+                        c.execute("UPDATE files SET created=? WHERE id=?", (_created(r["path"], r["mtime"]), r["id"]))
+            log.info("scan: recorded the creation date of %d files", len(missing))
         # fingerprints for files indexed before fingerprints existed (once, unchanged files only)
         for path, (size, mtime) in found.items():
             k = known.get(path)

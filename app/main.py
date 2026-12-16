@@ -208,14 +208,15 @@ def set_settings(values: dict) -> dict:
 
 # ----------------------------------------------------------------------------- search
 @app.get("/api/search")
-def text_search(q: str, limit: int = 50, offset: int = 0, rerank: bool = False, layered: bool = False) -> dict:
+def text_search(q: str, limit: int = 50, offset: int = 0, rerank: bool = False, layered: bool = False,
+                sort: str = "relevance", order: str = "desc") -> dict:
     q = q.strip()
     if not q:
         raise HTTPException(400, "empty query")
     import time as _t
     t0 = _t.time()
     res = search.text_search(q, limit=max(1, min(limit, 200)), rerank=rerank, only_layered=layered,
-                             offset=max(0, offset))
+                             offset=max(0, offset), sort=sort, order=order)
     if not offset:   # infinite scroll asks for more pages; log the search once
         log.info("text search %r: %s results%s%s in %.1fs", q, res.get("total", res.get("count")),
                  f", characters: {', '.join(res['characters_detected'])}" if res.get("characters_detected") else "",
@@ -244,12 +245,18 @@ async def image_search(file: UploadFile = File(...), describe: bool = Form(False
     return res
 
 
+_SORT_SQL = {"modified": "f.mtime", "created": "COALESCE(f.created, f.mtime)", "name": "f.stem || f.ext"}
+
+
 @app.get("/api/recent")
-def recent(limit: int = 50, offset: int = 0) -> dict:
+def recent(limit: int = 50, offset: int = 0, sort: str = "modified", order: str = "desc") -> dict:
+    """The Library: every drawing, sorted by date modified (default), date created or name."""
     limit, offset = max(1, min(limit, 200)), max(0, offset)
+    col = _SORT_SQL.get(sort, _SORT_SQL["modified"])
+    d = "ASC" if order == "asc" else "DESC"
     rows = db.q(
-        """SELECT i.id FROM items i JOIN files f ON f.id=i.file_id
-           WHERE i.layer_name IS NULL ORDER BY f.mtime DESC, i.id DESC LIMIT ? OFFSET ?""",
+        f"""SELECT i.id FROM items i JOIN files f ON f.id=i.file_id
+            WHERE i.layer_name IS NULL ORDER BY {col} {d}, i.id {d} LIMIT ? OFFSET ?""",
         (limit, offset))
     total = db.one("SELECT COUNT(*) n FROM items WHERE layer_name IS NULL")["n"]
     c = search.cache.get()

@@ -5,6 +5,7 @@ const LAYERED = [".psd", ".psb", ".clip", ".lip", ".kra", ".ora", ".procreate", 
 
 // ---------------------------------------------------------------- icons (Material, inline = works offline)
 const ICONS = {
+  sort: "M3 18h6v-2H3v2zM3 6v2h18V6H3zm0 7h12v-2H3v2z",
   folderOff: "M20 6h-8l-2-2H7.17l2 2H20v10.83l1.71 1.71c.18-.31.29-.65.29-1.04V8c0-1.1-.9-2-2-2zM2.1 2.1.69 3.51 2.18 5C2.07 5.31 2 5.65 2 6v12c0 1.1.9 2 2 2h14.17l2.31 2.31 1.41-1.41L2.1 2.1zM4 18V6.83L15.17 18H4z",
   settings: "M19.14 12.94c.04-.3.06-.61.06-.94 0-.32-.02-.64-.07-.94l2.03-1.58a.49.49 0 0 0 .12-.61l-1.92-3.32a.488.488 0 0 0-.59-.22l-2.39.96c-.5-.38-1.03-.7-1.62-.94l-.36-2.54a.484.484 0 0 0-.48-.41h-3.84c-.24 0-.43.17-.47.41l-.36 2.54c-.59.24-1.13.57-1.62.94l-2.39-.96c-.22-.08-.47 0-.59.22L2.74 8.87c-.12.21-.08.47.12.61l2.03 1.58c-.05.3-.09.63-.09.94s.02.64.07.94l-2.03 1.58a.49.49 0 0 0-.12.61l1.92 3.32c.12.22.37.29.59.22l2.39-.96c.5.38 1.03.7 1.62.94l.36 2.54c.05.24.24.41.48.41h3.84c.24 0 .44-.17.47-.41l.36-2.54c.59-.24 1.13-.56 1.62-.94l2.39.96c.22.08.47 0 .59-.22l1.92-3.32c.12-.22.07-.47-.12-.61l-2.01-1.58zM12 15.6c-1.98 0-3.6-1.62-3.6-3.6s1.62-3.6 3.6-3.6 3.6 1.62 3.6 3.6-1.62 3.6-3.6 3.6z",
   star: "M12 17.27 18.18 21l-1.64-7.03L22 9.24l-7.19-.61L12 2 9.19 8.63 2 9.24l5.46 4.73L5.82 21z",
@@ -167,7 +168,43 @@ async function feedMore(f = feed) {
 new IntersectionObserver((es) => { if (es.some((e) => e.isIntersecting)) feedMore(); }, { rootMargin: "900px 0px" }).observe($("#more"));
 window.addEventListener("scroll", () => { if (feed && nearBottom()) feedMore(); }, { passive: true, capture: true });
 
-function resetView() { feedStop(); $("#similar").innerHTML = ""; $("#similarTitle").hidden = true; $("#similarTitle").textContent = "Drawings with similar content"; $("#queryImage").innerHTML = ""; }
+function resetView() { feedStop(); $("#similar").innerHTML = ""; $("#similarTitle").hidden = true; $("#similarTitle").textContent = "Drawings with similar content"; $("#queryImage").innerHTML = "";
+  $("#othersWrap").hidden = true; $("#others").innerHTML = ""; }
+
+// ---------------------------------------------------------------- sorting (Library and text search)
+// Library: date modified, newest first by default. Search: best match by default. Saved separately.
+const sortPrefs = {
+  library: JSON.parse(localStorage.getItem("ds-sort-library") || "null") || { sort: "modified", order: "desc" },
+  search: JSON.parse(localStorage.getItem("ds-sort-search") || "null") || { sort: "relevance", order: "desc" },
+};
+let sortView = null;     // "library" | "search" | null (no sorting, e.g. picture search)
+const SORT_NAMES = { relevance: "Best match", name: "Name", modified: "Date modified", created: "Date created" };
+function showSort(kind) {
+  sortView = kind;
+  $("#sortWrap").hidden = !kind;
+  $("#sortMenu").hidden = true;
+  if (!kind) return;
+  const p = sortPrefs[kind];
+  if (kind === "library" && p.sort === "relevance") p.sort = "modified";
+  $("#sortLabel").textContent = SORT_NAMES[p.sort] + (p.sort === "relevance" ? "" : p.order === "asc" ? " ↑" : " ↓");
+  $("#sortMenu").querySelectorAll("button[data-sort]").forEach((b) => { b.classList.toggle("on", b.dataset.sort === p.sort); b.hidden = kind === "library" && b.dataset.sort === "relevance"; });
+  $("#sortMenu").querySelectorAll("button[data-order]").forEach((b) => { b.classList.toggle("on", b.dataset.order === p.order); b.hidden = p.sort === "relevance"; });
+  $("#sortMenu").querySelectorAll(".sm-h")[1].hidden = p.sort === "relevance";
+}
+$("#sortBtn").onclick = (e) => { e.stopPropagation(); $("#sortMenu").hidden = !$("#sortMenu").hidden; };
+document.addEventListener("click", (e) => { if (!$("#sortWrap").contains(e.target)) $("#sortMenu").hidden = true; });
+$("#sortMenu").onclick = (e) => {
+  const b = e.target.closest("button"); if (!b || !sortView) return;
+  const p = sortPrefs[sortView];
+  if (b.dataset.sort) {
+    if (p.sort !== b.dataset.sort) p.order = b.dataset.sort === "name" ? "asc" : "desc";   // sensible first order
+    p.sort = b.dataset.sort;
+  }
+  if (b.dataset.order) p.order = b.dataset.order;
+  localStorage.setItem("ds-sort-" + sortView, JSON.stringify(p));
+  $("#sortMenu").hidden = true;
+  if (sortView === "library") showRecent(); else $("#searchForm").requestSubmit();
+};
 
 // ---------------------------------------------------------------- text search
 const q = $("#q");
@@ -179,11 +216,12 @@ $("#searchForm").onsubmit = async (e) => {
   if (!text) return showRecent();
   showTab("search"); resetView();
   $("#queryInfo").innerHTML = `<span class="spinner"></span> Searching…`;
+  showSort("search");
   history.replaceState(null, "", "?q=" + encodeURIComponent(text));
   loading(true);
   let who = null;
   await feedStart(
-    (offset, limit) => api("/api/search?" + new URLSearchParams({ q: text, rerank: !!opts.rerank, layered: !!opts.layered, offset, limit })),
+    (offset, limit) => api("/api/search?" + new URLSearchParams({ q: text, rerank: !!opts.rerank, layered: !!opts.layered, offset, limit, sort: sortPrefs.search.sort, order: sortPrefs.search.order })),
     {
       onFirst: (d) => {
         who = d.characters_detected[0];
@@ -193,10 +231,23 @@ $("#searchForm").onsubmit = async (e) => {
         if (who) feed.empty = [`No drawings confirmed as ${who} yet`, `Open My characters and press “Find in my drawings”, or confirm the ones below.`];
       },
       onEnd: (d) => {
-        if (who && d.others?.length) {
+        if (!who || !d.others?.length) return;
+        // 1) AI picks: the AI leaned "yes" but wasn't sure enough, most likely first
+        const picks = d.others.filter((r) => r.ai_confidence != null).sort((a, b) => b.ai_confidence - a.ai_confidence);
+        // 2) everything else that may show the character: not checked by the AI yet, most likely first (folded)
+        const rest = d.others.filter((r) => r.ai_confidence == null);
+        if (picks.length) {
           $("#similarTitle").hidden = false;
-          $("#similarTitle").innerHTML = `Maybe ${esc(who)}? <span class="muted">Not confirmed. ✓ or ✕ teaches the app.</span>`;
-          renderMaybe(d.others, who);
+          $("#similarTitle").innerHTML = `Maybe ${esc(who)}? <span class="muted">AI picks, most likely first. ✓ or ✕ decides.</span>`;
+          renderMaybe(picks, who, "#similar");
+        }
+        if (rest.length) {
+          $("#othersWrap").hidden = false;
+          $("#othersTitle").innerHTML = `Other drawings that may include ${esc(who)} <span class="muted">Not checked by the AI yet, most likely first</span>`;
+          $("#others").hidden = true;
+          $("#othersShow").textContent = `Show (${rest.length})`;
+          $("#othersShow").onclick = () => { const h = !$("#others").hidden; $("#others").hidden = h; $("#othersShow").textContent = h ? `Show (${rest.length})` : "Hide"; };
+          renderMaybe(rest, who, "#others");
         }
       },
     });
@@ -206,8 +257,8 @@ async function verdict(itemId, name, same) {
   await api(`/api/item/${itemId}/character`, { method: "POST", headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ name, same }) });
 }
-function renderMaybe(list, who) {
-  const g = $("#similar"); g.innerHTML = "";
+function renderMaybe(list, who, where = "#similar") {
+  const g = $(where); g.innerHTML = "";
   list.forEach((r) => {
     const el = tile(r);
     const bar = document.createElement("div");
@@ -225,7 +276,7 @@ function renderMaybe(list, who) {
 // ---------------------------------------------------------------- image search
 async function imageSearch(file) {
   if (!file || !file.type.startsWith("image/")) return;
-  showTab("search"); resetView(); $("#results").innerHTML = "";
+  showTab("search"); resetView(); $("#results").innerHTML = ""; showSort(null);
   $("#queryImage").innerHTML = `<img src="${URL.createObjectURL(file)}" alt="Your image">`;
   $("#queryInfo").innerHTML = `<span class="spinner"></span> Looking for this drawing in your files…`;
   const fd = new FormData();
@@ -264,11 +315,13 @@ window.addEventListener("drop", (e) => {
 
 async function showRecent() {
   showTab("search"); resetView();
-  $("#queryInfo").innerHTML = `<span><b>Recently changed</b></span>`;
+  $("#queryInfo").innerHTML = `<span><b>Library</b></span>`;
+  showSort("library");
   loading(true);
-  await feedStart((offset, limit) => api(`/api/recent?offset=${offset}&limit=${limit}`), {
+  const sp = sortPrefs.library;
+  await feedStart((offset, limit) => api(`/api/recent?offset=${offset}&limit=${limit}&sort=${sp.sort}&order=${sp.order}`), {
     empty: ["No drawings yet", "They'll appear here as soon as the first folder scan finds them."],
-    onFirst: (d) => { if (d.total) $("#queryInfo").innerHTML = `<span><b>Recently changed</b> · ${d.total.toLocaleString()} drawings</span>`; },
+    onFirst: (d) => { if (d.total) $("#queryInfo").innerHTML = `<span><b>Library</b> · ${d.total.toLocaleString()} drawings</span>`; },
   });
   loading(false);
 }

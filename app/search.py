@@ -412,15 +412,32 @@ def _fts_query(text: str) -> str:
 _recent_searches: dict[tuple, tuple[float, list, list, list, bool, str]] = {}
 
 
+def _sorted(lifted: list, sort: str, order: str) -> list:
+    """Results in another order than best match: by name, date modified or date created (whole files)."""
+    if sort not in ("name", "modified", "created") or not lifted:
+        return lifted
+    ids = [t[0] for t in lifted]
+    attrs: dict[int, Any] = {}
+    for i in range(0, len(ids), 500):
+        ch = ids[i:i + 500]
+        for r in db.q(f"""SELECT i.id, f.stem || f.ext AS name, f.mtime, COALESCE(f.created, f.mtime) AS created
+                          FROM items i JOIN files f ON f.id=i.file_id WHERE i.id IN ({",".join("?" * len(ch))})""", ch):
+            attrs[r["id"]] = r["name"] if sort == "name" else r["mtime"] if sort == "modified" else r["created"]
+    blank = "" if sort == "name" else 0.0
+    return sorted(lifted, key=lambda t: (attrs.get(t[0], blank), t[0]), reverse=(order != "asc"))
+
+
 def text_search(query: str, limit: int = 60, rerank: bool = False,
-                only_layered: bool = False, offset: int = 0) -> dict[str, Any]:
+                only_layered: bool = False, offset: int = 0, sort: str = "relevance",
+                order: str = "desc") -> dict[str, Any]:
     c = cache.get()
-    key = (query.strip().lower(), rerank, only_layered)
+    key = (query.strip().lower(), rerank, only_layered, sort, order)
     hit = _recent_searches.get(key)
     if offset > 0 and hit and time.time() - hit[0] < 600:
         _, lifted, others_l, chars_found, sem_used, q = hit
     else:
         lifted, others_l, chars_found, sem_used, q = _rank_all(query, rerank, only_layered, c)
+        lifted = _sorted(lifted, sort, order)
         _recent_searches[key] = (time.time(), lifted, others_l, chars_found, sem_used, q)
         while len(_recent_searches) > 8:
             _recent_searches.pop(next(iter(_recent_searches)))

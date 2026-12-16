@@ -400,6 +400,14 @@ page. JPG, PNG, WebP and GIF are always shown from the original file. The AI kee
 preview, so descriptions and character finds don't change. Clip Studio files only store a preview of about
 1000–1500 px, so they can't be shown bigger than that; SAI 1 files get the full-size rebuild described above.
 
+**Sorting**: the button on the right of the results line sorts the Library (date modified, newest first, by default)
+and text searches (best match by default) by name, date modified or date created, ascending or descending. Each keeps
+its own choice. "Date created" is when the file was created on the drawings disk (ZFS, ext4, btrfs and XFS record
+it; otherwise the date modified is used); for files synced or copied to a NAS that's when the copy arrived there.
+Searching a character's name gives three parts: the drawings that are that character (sortable), **Maybe …?** (AI
+picks that weren't certain enough, with their percentage, most likely first) and, folded behind **Show**, other
+drawings that may include the character but haven't been checked by the AI yet (most likely first).
+
 **Exclude folders** (the button next to the search bar): one section per mapped folder (`HOST_PATH_MAP_...`), each
 with its folders as a tree. Ticked folders and everything inside them are left out of everything: not indexed, not
 described, not searched, not compared with your characters. **Save** applies it (Cancel throws the changes away):
