@@ -282,6 +282,79 @@ def preview(item_id: int) -> FileResponse:
     return _cache_file(indexer.preview_path(item_id), "image/jpeg")
 
 
+# ---------------------------------------------------------------- excluded folders
+def _inside_root(path: str) -> Path:
+    p = Path(path)
+    root = settings.drawings_root.resolve()
+    rp = p.resolve()
+    if rp != root and root not in rp.parents:
+        raise HTTPException(404)
+    return p
+
+
+@app.get("/api/folders/roots")
+def folder_roots() -> dict:
+    """The sections of "Exclude folders": one per mapped folder (HOST_PATH_MAP_...), or the drawings folder."""
+    root = str(settings.drawings_root).rstrip("/")
+    out = [{"path": c, "host": h} for c, h in settings.host_path_map
+           if (c == root or c.startswith(root + "/")) and Path(c).is_dir()]
+    if not out:
+        out = [{"path": root, "host": settings.to_host_path(root)}]
+    return {"roots": out}
+
+
+@app.get("/api/folders")
+def folders(path: str) -> dict:
+    """Subfolders of one folder, read from disk (read-only), for the tree in "Exclude folders"."""
+    p = _inside_root(path)
+    out = []
+    try:
+        entries = sorted((e for e in os.scandir(p) if e.is_dir(follow_symlinks=False) and not e.name.startswith(".")),
+                         key=lambda e: e.name.lower())
+    except OSError:
+        entries = []
+    for e in entries:
+        has_children = False
+        try:
+            with os.scandir(e.path) as it:
+                has_children = any(c.is_dir(follow_symlinks=False) and not c.name.startswith(".") for c in it)
+        except OSError:
+            pass
+        n = db.one("SELECT COUNT(*) n FROM files WHERE dir=? OR dir LIKE ?", (e.path, e.path + "/%"))["n"]
+        out.append({"name": e.name, "path": e.path, "host": settings.to_host_path(e.path),
+                    "has_children": has_children, "files": n})
+    return {"folders": out}
+
+
+def _excluded_view() -> dict:
+    paths = indexer.excluded_folders()
+    # the list in Settings shows only the top excluded folders, not every folder inside them
+    top = [p for p in paths if not any(p != q and p.startswith(q + "/") for q in paths)]
+    return {"paths": paths, "top": [{"path": p, "host": settings.to_host_path(p)} for p in top]}
+
+
+@app.get("/api/excluded")
+def get_excluded() -> dict:
+    return _excluded_view()
+
+
+class Excluded(BaseModel):
+    paths: list[str] = []
+
+
+@app.post("/api/excluded")
+def save_excluded(body: Excluded) -> dict:
+    """Save the ticked folders; the next scan (started now) leaves them out and removes their drawings."""
+    before = set(indexer.excluded_folders())
+    after = indexer.set_excluded_folders(body.paths)
+    added = [p for p in after if p not in before]
+    removing = sum(db.one("SELECT COUNT(*) n FROM files WHERE dir=? OR dir LIKE ?", (p, p + "/%"))["n"] for p in added
+                   if not any(p != q and p.startswith(q + "/") for q in after))
+    log.info("excluded folders: %d (%d new, %d files to remove)", len(after), len(added), removing)
+    indexer.state.scan_requested.set()
+    return {**_excluded_view(), "removing": removing}
+
+
 class ViewBuild(BaseModel):
     size: int = 0
 

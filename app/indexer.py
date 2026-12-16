@@ -160,13 +160,42 @@ def embed_text_for(row: Any) -> str:
 
 
 # ----------------------------------------------------------------------------- scanning
+def excluded_folders() -> list[str]:
+    """Folders ticked in "Exclude folders" (paths inside the container), exactly as ticked: a folder inside an
+    excluded one is kept in the list too, so it stays excluded if you untick its parent later."""
+    import json
+    r = db.one("SELECT value FROM app_settings WHERE key='excluded_folders'")
+    try:
+        return [p for p in json.loads(r["value"]) if isinstance(p, str)] if r else []
+    except ValueError:
+        return []
+
+
+def set_excluded_folders(paths: list[str]) -> list[str]:
+    import json
+    root = str(settings.drawings_root).rstrip("/")
+    clean = sorted({p.rstrip("/") for p in paths if isinstance(p, str) and (p.rstrip("/") + "/").startswith(root + "/")
+                    and p.rstrip("/") != root})
+    db.x("INSERT OR REPLACE INTO app_settings(key, value) VALUES ('excluded_folders', ?)", (json.dumps(clean),))
+    return clean
+
+
+def is_excluded(path: str, folders: list[str] | None = None) -> bool:
+    folders = excluded_folders() if folders is None else folders
+    return any(path == f or path.startswith(f + "/") for f in folders)
+
+
 def _walk() -> dict[str, tuple[int, float]]:
     root = settings.drawings_root
     found: dict[str, tuple[int, float]] = {}
     exts = set(settings.extensions)
     excl = set(settings.exclude_dirs)
+    # folders excluded in "Exclude folders": not entered at all, so their files count as gone and are removed
+    # from the index (search, AI descriptions, character finding)
+    skip = set(excluded_folders())
     for dirpath, dirnames, filenames in os.walk(root, followlinks=False):
-        dirnames[:] = [d for d in dirnames if d not in excl and not d.startswith(".")]
+        dirnames[:] = [d for d in dirnames if d not in excl and not d.startswith(".")
+                       and os.path.join(dirpath, d) not in skip]
         for fn in filenames:
             if fn.startswith("._") or fn.startswith("."):
                 continue
@@ -207,8 +236,10 @@ def scan() -> dict[str, int]:
         # moved or renamed files (or a folder mounted at a new place): same size + same content fingerprint as a
         # file that disappeared -> keep its entry (AI description, tags, ✓/✕ answers, references) under the new path
         gone = {}
+        excluded = excluded_folders()
         for path, k in known.items():
-            if path not in found and k["qhash"] and k["status"] in ("ok", "refresh"):
+            # a file in an excluded folder hasn't moved anywhere: it's just left out
+            if path not in found and k["qhash"] and k["status"] in ("ok", "refresh") and not is_excluded(path, excluded):
                 gone.setdefault((k["size"], k["qhash"]), []).append(path)
         moved: dict[str, str] = {}   # new path -> old path
         if gone:

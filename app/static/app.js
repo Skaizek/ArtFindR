@@ -5,6 +5,7 @@ const LAYERED = [".psd", ".psb", ".clip", ".lip", ".kra", ".ora", ".procreate", 
 
 // ---------------------------------------------------------------- icons (Material, inline = works offline)
 const ICONS = {
+  folderOff: "M20 6h-8l-2-2H7.17l2 2H20v10.83l1.71 1.71c.18-.31.29-.65.29-1.04V8c0-1.1-.9-2-2-2zM2.1 2.1.69 3.51 2.18 5C2.07 5.31 2 5.65 2 6v12c0 1.1.9 2 2 2h14.17l2.31 2.31 1.41-1.41L2.1 2.1zM4 18V6.83L15.17 18H4z",
   settings: "M19.14 12.94c.04-.3.06-.61.06-.94 0-.32-.02-.64-.07-.94l2.03-1.58a.49.49 0 0 0 .12-.61l-1.92-3.32a.488.488 0 0 0-.59-.22l-2.39.96c-.5-.38-1.03-.7-1.62-.94l-.36-2.54a.484.484 0 0 0-.48-.41h-3.84c-.24 0-.43.17-.47.41l-.36 2.54c-.59.24-1.13.57-1.62.94l-2.39-.96c-.22-.08-.47 0-.59.22L2.74 8.87c-.12.21-.08.47.12.61l2.03 1.58c-.05.3-.09.63-.09.94s.02.64.07.94l-2.03 1.58a.49.49 0 0 0-.12.61l1.92 3.32c.12.22.37.29.59.22l2.39-.96c.5.38 1.03.7 1.62.94l.36 2.54c.05.24.24.41.48.41h3.84c.24 0 .44-.17.47-.41l.36-2.54c.59-.24 1.13-.56 1.62-.94l2.39.96c.22.08.47 0 .59-.22l1.92-3.32c.12-.22.07-.47-.12-.61l-2.01-1.58zM12 15.6c-1.98 0-3.6-1.62-3.6-3.6s1.62-3.6 3.6-3.6 3.6 1.62 3.6 3.6-1.62 3.6-3.6 3.6z",
   star: "M12 17.27 18.18 21l-1.64-7.03L22 9.24l-7.19-.61L12 2 9.19 8.63 2 9.24l5.46 4.73L5.82 21z",
   starOutline: "M22 9.24l-7.19-.62L12 2 9.19 8.63 2 9.24l5.46 4.73L5.82 21 12 17.27 18.18 21l-1.63-7.03L22 9.24zM12 15.4l-3.76 2.27 1-4.28-3.32-2.88 4.38-.38L12 6.1l1.71 4.04 4.38.38-3.32 2.88 1 4.28L12 15.4z",
@@ -825,6 +826,7 @@ async function loadSettings() {
   $("#setCheckModel").value = s.check_model || "";
   $("#setCheckSize").value = s.check_size;
   $("#setViewSize").value = s.view_size;
+  api("/api/excluded").then(renderExclList).catch(() => {});
   viewDefault = s.view_default || "fill"; markSeg($("#setViewDefault"), viewDefault);
   const models = lastStatus?.ollama?.models || [];
   $("#modelList").innerHTML = models.map((m) => `<option value="${esc(m)}">`).join("");
@@ -934,4 +936,84 @@ function skippedIcon(i) {
   const n = i.files_error || 0;
   if (!n) return "";
   return `<span class="skip-ic" onclick="event.stopPropagation();showUnreadable()" title="${n.toLocaleString()} file${n === 1 ? " was" : "s were"} skipped because ${n === 1 ? "it is" : "they are"} unreadable. Click to see which and why.">&#9888;&#xFE0E;</span>`;
+}
+
+// ---------------------------------------------------------------- exclude folders
+// The working copy of the ticked folders: exactly what you ticked. A folder inside a ticked one shows ticked (greyed);
+// one you ticked yourself before stays in the list, so unticking its parent leaves it excluded.
+let exclTicked = new Set();
+const exclDlg = $("#exclDlg");
+const underTicked = (p) => [...exclTicked].some((q) => p !== q && p.startsWith(q + "/"));
+function exclPaint() {
+  exclDlg.querySelectorAll(".ft-node").forEach((n) => {
+    const p = n.dataset.path, cb = n.querySelector(":scope > .ft-row input");
+    const inside = underTicked(p), own = exclTicked.has(p);
+    cb.checked = own || inside;
+    cb.disabled = inside;
+    cb.title = inside ? "Inside an excluded folder" : own ? "Excluded: untick to include again" : "Tick to exclude this folder and everything in it";
+    n.querySelector(":scope > .ft-row").classList.toggle("off", own || inside);
+  });
+  exclDlg.querySelectorAll("details.excl-sec").forEach((d) => {
+    const root = d.dataset.path, k = [...exclTicked].filter((p) => p.startsWith(root + "/") && !underTicked(p)).length;
+    d.querySelector("summary .n").textContent = k ? `${k} excluded` : "";
+  });
+}
+function exclNode(f) {
+  const n = document.createElement("div");
+  n.className = "ft-node"; n.dataset.path = f.path;
+  n.innerHTML = `<div class="ft-row"><button type="button" class="ft-exp" ${f.has_children ? "" : "disabled"} aria-label="Show subfolders">▸</button>
+    <input type="checkbox"><span class="ft-name" title="${esc(f.host)}">${esc(f.name)}</span><span class="ft-n">${f.files ? f.files.toLocaleString() + (f.files === 1 ? " file" : " files") : ""}</span></div>
+    <div class="ft-kids" hidden></div>`;
+  n.querySelector("input").onchange = (e) => {
+    if (e.target.checked) exclTicked.add(f.path); else exclTicked.delete(f.path);
+    exclPaint();
+  };
+  const exp = n.querySelector(".ft-exp"), kids = n.querySelector(".ft-kids");
+  const toggle = async () => {
+    if (!f.has_children) return;
+    const open = kids.hidden;
+    kids.hidden = !open; exp.classList.toggle("open", open);
+    if (open && !kids.dataset.loaded) { kids.dataset.loaded = "1"; await exclLoad(kids, f.path); }
+  };
+  exp.onclick = toggle;
+  n.querySelector(".ft-name").onclick = toggle;
+  return n;
+}
+async function exclLoad(box, path) {
+  box.innerHTML = `<div class="ft-msg">Loading…</div>`;
+  let d;
+  try { d = await api("/api/folders?path=" + encodeURIComponent(path)); } catch (e) { box.innerHTML = `<div class="ft-msg">${esc(e.message)}</div>`; return; }
+  box.innerHTML = d.folders.length ? "" : `<div class="ft-msg">No subfolders</div>`;
+  d.folders.forEach((f) => box.appendChild(exclNode(f)));
+  exclPaint();
+}
+async function openExclude() {
+  let roots, ex;
+  try { [roots, ex] = await Promise.all([api("/api/folders/roots"), api("/api/excluded")]); } catch (e) { return snack(e.message); }
+  exclTicked = new Set(ex.paths);
+  const box = $("#exclSections");
+  box.innerHTML = "";
+  roots.roots.forEach((r) => {
+    const d = document.createElement("details");
+    d.className = "excl-sec"; d.dataset.path = r.path;
+    d.innerHTML = `<summary>${esc(r.host)}<span class="n"></span></summary><div class="excl-tree"></div>`;
+    d.ontoggle = () => { const t = d.querySelector(".excl-tree"); if (d.open && !t.dataset.loaded) { t.dataset.loaded = "1"; exclLoad(t, r.path); } };
+    box.appendChild(d);
+  });
+  exclPaint();
+  exclDlg.showModal();
+}
+$("#exclBtn").onclick = openExclude;
+$("#exclCancel").onclick = $("#exclX").onclick = () => exclDlg.close();
+$("#exclSave").onclick = async () => {
+  try {
+    const r = await api("/api/excluded", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ paths: [...exclTicked] }) });
+    exclDlg.close();
+    snack(r.removing ? `Saved. ${r.removing.toLocaleString()} files in excluded folders are being removed from the index` : `Saved: ${r.top.length} excluded folder${r.top.length === 1 ? "" : "s"}`);
+    renderExclList(r); loadStatus();
+  } catch (e) { snack(e.message); }
+};
+function renderExclList(d) {
+  $("#exclList").querySelector("summary").textContent = `Show excluded folders (${d.top.length})`;
+  $("#exclListBody").innerHTML = d.top.length ? d.top.map((t) => `<div class="row">${esc(t.host)}</div>`).join("") : `<div class="row muted">No folders are excluded</div>`;
 }
