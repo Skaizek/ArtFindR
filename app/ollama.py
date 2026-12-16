@@ -323,11 +323,23 @@ List ONLY the character's permanent appearance, so they can be recognised in oth
 - unique marks (scars, freckles, tattoos, markings)
 Do NOT describe pose, expression, background, text, or art style. Be specific with colours.{extra}
 Answer ONLY JSON: {{"features": ["short phrase", ...]}} with 6-15 phrases."""
-    data = _parse_json(_chat(prompt, [jpeg], FEATURES_SCHEMA, temperature=0.2, num_predict=400))
+    data = _parse_json(_chat(prompt, [jpeg], FEATURES_SCHEMA, temperature=0.2, num_predict=600))
     feats = data.get("features") or []
     if not feats and data.get("description"):
-        feats = [s.strip() for s in re.split(r"[,.;\n]", data["description"]) if s.strip()]
-    return [str(f).strip().rstrip(".") for f in feats if str(f).strip()][:20]
+        feats = data["description"]
+    # the model sometimes answers with one text instead of a list: split it into phrases (iterating over the text
+    # itself gave single letters: "a, n, t, h, r, o, p...")
+    if isinstance(feats, str):
+        feats = re.split(r"[,;\n]|\.\s", feats)
+    elif not isinstance(feats, list):
+        feats = []
+    out: list[str] = []
+    for f in feats:
+        for part in (re.split(r"[;\n]", f) if isinstance(f, str) else [str(f)]):
+            part = part.strip().strip("-•* ").rstrip(".")
+            if len(part) > 1:
+                out.append(part)
+    return out[:20]
 
 
 PROFILE_SCHEMA = {
