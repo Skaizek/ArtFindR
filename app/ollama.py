@@ -452,6 +452,11 @@ CHECK_SCHEMA = {
     "properties": {"right": {"type": "string"}, "same_character": {"type": "boolean"}, "confidence": {"type": "integer"}},
     "required": ["right", "same_character", "confidence"],
 }
+CHECK_SCHEMA_SHORT = {
+    "type": "object",
+    "properties": {"same_character": {"type": "boolean"}, "confidence": {"type": "integer"}},
+    "required": ["same_character", "confidence"],
+}
 FEATURES_SCHEMA = {"type": "object", "properties": {"features": {"type": "string"}}, "required": ["features"]}
 
 
@@ -514,18 +519,31 @@ def verify_character(ref_images: list[bytes], drawing: bytes, name: str, feature
     starts identically and Ollama can reuse its work on the references. Tested on 12 real characters against one
     combined picture: found 58 of 66 instead of 47 (49 instead of 33 above 90 %), and ~25 % faster.
     """
+    described = bool(drawing_description and drawing_description.strip())
     hint = (f'An earlier automatic description of the DRAWING (may be inaccurate): "{drawing_description.strip()[:600]}"\n'
-            if drawing_description and drawing_description.strip() else "")
-    prompt = f"""The first {len(ref_images)} pictures show the same original character named "{name}" in different poses or versions.
+            if described else "")
+    head = f"""The first {len(ref_images)} pictures show the same original character named "{name}" in different poses or versions.
 Its permanent features: {features or "see the pictures"}
 The LAST picture is a different drawing (the DRAWING).
-{hint}
+{hint}"""
+    if described:
+        # the drawing already has a description: answer straight away, without describing it again. Test 8 on a real
+        # library (146 pairs): as many found at >= 90 % (52 vs 50 of 71, wrong 2 vs 1 of 75), 2.2 s instead of 3.5 s.
+        # Without a description, describing first matters (it said yes to the wrong character far less), so that
+        # case keeps the longer question below.
+        prompt = head + f"""
+"same_character": true if the main character in the DRAWING is "{name}". Pose, angle, art style, outfit, lighting and
+sketchiness may differ; species, body shape, colour pattern and markings should match.
+Answer ONLY JSON: {{"same_character": bool, "confidence": 0-10}}"""
+        out = _chat_raw(prompt, list(ref_images) + [drawing], CHECK_SCHEMA_SHORT, 60, check_model())
+    else:
+        prompt = head + f"""
 1. "right": describe the main character in the DRAWING in a few words: species, body colours, markings, horns/wings/hair
    (or "none" if there is no character).
 2. "same_character": true if that character is "{name}". Pose, angle, art style, outfit, lighting and sketchiness
    may differ; species, body shape, colour pattern and markings should match.
 Answer ONLY JSON: {{"right": str, "same_character": bool, "confidence": 0-10}}"""
-    out = _chat_raw(prompt, list(ref_images) + [drawing], CHECK_SCHEMA, 160, check_model())
+        out = _chat_raw(prompt, list(ref_images) + [drawing], CHECK_SCHEMA, 160, check_model())
     data = _parse_json((out.get("message") or {}).get("content", ""))
     same = data.get("same_character")
     if isinstance(same, str):

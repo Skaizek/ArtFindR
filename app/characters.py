@@ -365,7 +365,7 @@ _kc = {r["name"] for r in db.q("PRAGMA table_info(char_checks)")}
 if "v" not in _kc:
     # which version of the AI check gave the answer, so answers from a faulty version can be redone
     db.x("ALTER TABLE char_checks ADD COLUMN v INTEGER NOT NULL DEFAULT 1")
-CHECK_VERSION = 6
+CHECK_VERSION = 7          # 7: drawings with a description get the short question (no describing first)
 db.x("CREATE TABLE IF NOT EXISTS app_settings (key TEXT PRIMARY KEY, value TEXT NOT NULL)")
 if db.one("SELECT 1 FROM app_settings WHERE key='migr_strict_check_v1'") is None:
     # the previous check ("different colours = different character, answer false") made the AI say "different"
@@ -505,8 +505,8 @@ def check(char: dict[str, Any], item_id: int, force: bool = False) -> bool | Non
     ok = prob >= found_probability()
     unsure = int(not ok and prob >= 0.5)
     r = db.one("SELECT f.path FROM items i JOIN files f ON f.id=i.file_id WHERE i.id=?", (item_id,))
-    log.info("check %s · %s: %s (%.0f%%) · saw: %s", char["name"], r["path"].rsplit("/", 1)[-1] if r else f"drawing {item_id}",
-             "YES" if ok else "unsure" if unsure else "no", prob * 100, saw or "-")
+    log.info("check %s · %s: %s (%.0f%%)%s", char["name"], r["path"].rsplit("/", 1)[-1] if r else f"drawing {item_id}",
+             "YES" if ok else "unsure" if unsure else "no", prob * 100, f" · saw: {saw}" if saw else "")
     db.x("""INSERT INTO char_checks(item_id, char_id, same, confidence, source, checked_at, unsure, v, prob) VALUES (?,?,?,?, 'ai', ?, ?, ?, ?)
             ON CONFLICT(item_id, char_id) DO UPDATE SET same=excluded.same, confidence=excluded.confidence,
             source='ai', checked_at=excluded.checked_at, unsure=excluded.unsure, v=excluded.v, prob=excluded.prob

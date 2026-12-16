@@ -278,8 +278,11 @@ re-describing them in every check. Every check gives a real probability (read fr
 from *Settings → Probability needed for "found"* (default 90 %) the drawing is tagged; 50 % up to that it's
 **unsure** and shown first under "Maybe …?" with its percentage. In tests on 12 real characters this found 58 of 66
 real matches at 50 % (49 at 90 %, with 3 wrong of 70), against 47 / 33 for one combined picture, ~25 % faster.
-*Settings → Model for character checks* can use a bigger model than the describing one, e.g.
-`qwen3.5:4b` (fits a 4 GB card). The log shows what the AI saw for each check.
+When the drawing already has a description, the AI answers straight away instead of first describing the drawing
+again: in a test on a real library just as many were found at 90 % (52 vs 50 of 71) in 2.2 s per check instead of
+3.5 s. A drawing without a description yet gets the longer question, where describing first keeps wrong "yes"
+answers down. *Settings → Model for character checks* can use a bigger model than the describing one, e.g.
+`qwen3.5:4b` (fits a 4 GB card). For checks with the longer question the log shows what the AI saw.
 
 How recognition works (and why it's careful):
 - Describing a drawing doesn't involve your characters: the describing model never sees the character list, so
