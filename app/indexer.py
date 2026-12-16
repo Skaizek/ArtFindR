@@ -223,6 +223,11 @@ def scan() -> dict[str, int]:
         if not settings.drawings_root.exists():
             log.warning("drawings folder %s does not exist", settings.drawings_root)
             return {"new": 0, "changed": 0, "removed": 0}
+        # folders that are no longer excluded: their parked drawings come back first (descriptions and all), so
+        # the scan below sees them as known files instead of new ones
+        from . import parking
+        if parking.unpark(lambda p: is_excluded(p)):
+            state.bump_pictures()
         found = _walk()
         known = {r["path"]: r for r in db.q("SELECT id, path, size, mtime, qhash, status FROM files")}
         new = changed = removed = touched = 0
@@ -286,8 +291,14 @@ def scan() -> dict[str, int]:
                 qh = quick_hash(path, size)
                 if qh:
                     db.x("UPDATE files SET qhash=? WHERE id=?", (qh, k["id"]))
+        # files of excluded folders are parked (kept aside, see parking.py), not deleted
+        to_park = [k["id"] for path, k in known.items() if path not in found and is_excluded(path, excluded)]
+        if to_park:
+            from . import parking
+            parking.park(to_park)
+            removed += len(to_park)
         for path, k in known.items():
-            if path not in found:
+            if path not in found and not is_excluded(path, excluded):
                 ids = [r["id"] for r in db.q("SELECT id FROM items WHERE file_id=?", (k["id"],))]
                 db.delete_items_for_file(k["id"])
                 _remove_cache_files(ids)

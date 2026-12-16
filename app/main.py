@@ -11,7 +11,7 @@ from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
-from . import activity, batch, characters, indexer, ollama, prefs, search
+from . import parking, activity, batch, characters, indexer, ollama, prefs, search
 from .config import settings
 from .db import db
 
@@ -321,6 +321,7 @@ def folders(path: str) -> dict:
         except OSError:
             pass
         n = db.one("SELECT COUNT(*) n FROM files WHERE dir=? OR dir LIKE ?", (e.path, e.path + "/%"))["n"]
+        n += parking.parked_count(e.path)
         out.append({"name": e.name, "path": e.path, "host": settings.to_host_path(e.path),
                     "has_children": has_children, "files": n})
     return {"folders": out}
@@ -330,7 +331,8 @@ def _excluded_view() -> dict:
     paths = indexer.excluded_folders()
     # the list in Settings shows only the top excluded folders, not every folder inside them
     top = [p for p in paths if not any(p != q and p.startswith(q + "/") for q in paths)]
-    return {"paths": paths, "top": [{"path": p, "host": settings.to_host_path(p)} for p in top]}
+    return {"paths": paths, "top": [{"path": p, "host": settings.to_host_path(p), "parked": parking.parked_count(p)}
+                                    for p in top]}
 
 
 @app.get("/api/excluded")
@@ -344,7 +346,8 @@ class Excluded(BaseModel):
 
 @app.post("/api/excluded")
 def save_excluded(body: Excluded) -> dict:
-    """Save the ticked folders; the next scan (started now) leaves them out and removes their drawings."""
+    """Save the ticked folders; the next scan (started now) leaves them out and parks their drawings
+    (parking.py); folders that are no longer ticked get theirs back."""
     before = set(indexer.excluded_folders())
     after = indexer.set_excluded_folders(body.paths)
     added = [p for p in after if p not in before]

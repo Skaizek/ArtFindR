@@ -403,8 +403,12 @@ preview, so descriptions and character finds don't change. Clip Studio files onl
 **Exclude folders** (the button next to the search bar): one section per mapped folder (`HOST_PATH_MAP_...`), each
 with its folders as a tree. Ticked folders and everything inside them are left out of everything: not indexed, not
 described, not searched, not compared with your characters. **Save** applies it (Cancel throws the changes away):
-the next scan skips those folders and removes their drawings from the index. Reference pictures you took from them
-stay (they're stored as copies). Including a folder again reads and describes its drawings again from scratch.
+the next scan skips those folders and **sets their drawings aside**: everything the index knows about them (AI
+descriptions, tags, ✓/✕ answers, AI checks, picture-likeness vectors, thumbnails and previews) is moved into separate
+`parked_*` tables and `thumbs/parked/` in the cache, which nothing else reads. Unticking a folder moves it all back
+within seconds on the next scan, with no re-reading or re-describing. A file that changed while it was set aside is
+read again as usual; one that was deleted meanwhile is dropped. Reference pictures you took from excluded folders
+stay (they're stored as copies).
 Ticking a folder ticks (and greys out) everything inside it; a folder you ticked on its own before stays ticked when
 you untick its parent. **Settings → Library → Excluded folders** lists the excluded folders, only the top ones.
 

@@ -1004,16 +1004,24 @@ async function openExclude() {
   exclDlg.showModal();
 }
 $("#exclBtn").onclick = openExclude;
+// its name shows for 10 s after the page loads, then it folds to the icon; hovering unfolds it, leaving folds it
+// again after 2 s
+{
+  const b = $("#exclBtn");
+  let t = setTimeout(() => b.classList.remove("open"), 10000);
+  b.addEventListener("mouseenter", () => { clearTimeout(t); b.classList.add("open"); });
+  b.addEventListener("mouseleave", () => { clearTimeout(t); t = setTimeout(() => b.classList.remove("open"), 2000); });
+}
 $("#exclCancel").onclick = $("#exclX").onclick = () => exclDlg.close();
 $("#exclSave").onclick = async () => {
   try {
     const r = await api("/api/excluded", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ paths: [...exclTicked] }) });
     exclDlg.close();
-    snack(r.removing ? `Saved. ${r.removing.toLocaleString()} files in excluded folders are being removed from the index` : `Saved: ${r.top.length} excluded folder${r.top.length === 1 ? "" : "s"}`);
+    snack(r.removing ? `Saved. ${r.removing.toLocaleString()} files in excluded folders are being set aside` : `Saved: ${r.top.length} excluded folder${r.top.length === 1 ? "" : "s"}`);
     renderExclList(r); loadStatus();
   } catch (e) { snack(e.message); }
 };
 function renderExclList(d) {
   $("#exclList").querySelector("summary").textContent = `Show excluded folders (${d.top.length})`;
-  $("#exclListBody").innerHTML = d.top.length ? d.top.map((t) => `<div class="row">${esc(t.host)}</div>`).join("") : `<div class="row muted">No folders are excluded</div>`;
+  $("#exclListBody").innerHTML = d.top.length ? d.top.map((t) => `<div class="row">${esc(t.host)}${t.parked ? `<span class="muted"> · ${t.parked.toLocaleString()} file${t.parked === 1 ? "" : "s"} set aside</span>` : ""}</div>`).join("") : `<div class="row muted">No folders are excluded</div>`;
 }

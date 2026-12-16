@@ -522,3 +522,14 @@ details.excl-sec > summary .n { margin-left: auto; font-family: inherit; font-si
 .excl-list .row { font-family: ui-monospace, Consolas, monospace; font-size: 12.5px; padding: 6px 0;
   border-bottom: 1px solid var(--outline-v, #444); word-break: break-all; }
 .excl-list .row:last-child { border-bottom: 0; }
+
+/* "Exclude folders" next to the search bar: shows its name for a while after the page loads, then folds to the icon;
+   unfolds while the mouse is on it (and folds 2 s after it leaves) */
+.excl-btn { display: inline-flex; align-items: center; height: 40px; padding: 0 8px; border: 0; border-radius: 20px;
+  background: none; color: var(--on-surface-v); cursor: pointer; font: inherit; font-size: 14px; font-weight: 500;
+  flex: none; transition: background .2s, padding .35s ease; }
+.excl-btn:hover, .excl-btn.open { background: var(--s-high); color: var(--on-surface); }
+.excl-btn i { width: 24px; height: 24px; flex: none; }
+.excl-btn span { max-width: 0; overflow: hidden; white-space: nowrap; opacity: 0; transition: max-width .35s ease, opacity .25s, margin .35s; }
+.excl-btn.open { padding: 0 16px 0 10px; }
+.excl-btn.open span { max-width: 160px; opacity: 1; margin-left: 8px; }

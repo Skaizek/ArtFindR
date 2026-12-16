@@ -25,7 +25,7 @@
       <input id="imgInput" type="file" accept="image/*" hidden><i data-i="camera"></i>
     </label>
   </form>
-  <button class="icon-btn" id="exclBtn" title="Exclude folders" aria-label="Exclude folders"><i data-i="folderOff"></i></button>
+  <button class="excl-btn open" id="exclBtn" title="Exclude folders" aria-label="Exclude folders"><i data-i="folderOff"></i><span>Exclude folders</span></button>
 
   <div class="top-actions">
     <button class="icon-btn" id="statusBtn" title="Index status" onclick="showTab('status')"><i data-i="info"></i><span class="dot" id="statusDot"></span></button>
@@ -281,9 +281,8 @@
 <dialog id="exclDlg" class="sheet excl-sheet">
   <div class="sheet-head"><h2>Exclude folders</h2><button class="icon-btn" id="exclX" title="Close without saving">✕</button></div>
   <p class="muted excl-intro">Ticked folders, and everything inside them, are left out completely: not indexed, not
-    described by the AI, not searched, and not compared with your characters. When you save, their drawings are removed
-    from the index. If you include a folder again later, its drawings are read and described again, and AI answers,
-    your tags and ✓/✕ answers on them start fresh.</p>
+    described by the AI, not searched, and not compared with your characters. Nothing is lost: their drawings, AI
+    descriptions, tags and ✓/✕ answers are set aside, and come back within seconds when you untick the folder again.</p>
   <div class="excl-sections" id="exclSections"></div>
   <div class="sheet-actions"><button class="btn text" id="exclCancel">Cancel</button><button class="btn filled" id="exclSave">Save</button></div>
 </dialog>
