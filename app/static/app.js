@@ -735,7 +735,7 @@ async function loadStatus() {
   }
   lastStatus = s;
   const i = s.index, o = s.ollama;
-  const working = i.scanning || i.indexing_file || i.captioning_file;
+  const working = i.scanning || i.indexing_file || i.captioning_file || i.auto_checks;
   const short = (p) => esc((p || "").split("/").pop());
 
   // banner for problems that need the user
@@ -752,13 +752,14 @@ async function loadStatus() {
   $("#banner").innerHTML = banner;
   $("#statusDot").className = "dot " + (banner ? "warn" : working ? "busy" : "");
 
-  const busyNow = i.scanning || i.indexing_file || i.captioning_file || window.__build?.state === "running";
+  const busyNow = i.scanning || i.indexing_file || i.captioning_file || i.auto_checks || window.__build?.state === "running";
   $("#drawerStatus").classList.toggle("busy", !!busyNow);
   // progress bars only for work that is going on; a finished one shows full for a moment, then folds away
   const filesTotal = i.files - (i.files_error || 0);
   const rows = [];
   if (i.files_ok < filesTotal) rows.push({ key: "files", label: "Files indexed", done: i.files_ok, total: filesTotal, extra: skippedIcon(i) });
   if (i.captioned < i.items && (i.auto_describe || i.describe_now)) rows.push({ key: "ai", label: "Described by AI", done: i.captioned, total: i.items });
+  if (i.auto_checks) rows.push({ key: "checks", label: "Checking for characters", done: i.auto_checks.done, total: i.auto_checks.total });
   if (i.views) rows.push({ key: "views", label: i.views.size ? `Building ${i.views.size} px previews` : "Removing previews", done: i.views.done, total: i.views.total });
   const rowsHtml = dsRows(rows);
   const lines = [
@@ -790,6 +791,7 @@ async function loadStatus() {
       <div class="stat"><div class="k">Described by AI</div><div class="v">${i.captioned}<small> / ${i.items}</small></div>${meter(i.captioned, i.items)}</div>
       <div class="stat${i.files_error ? " clickable" : ""}" ${i.files_error ? `onclick="showUnreadable()" title="Show the files and why"` : ""}><div class="k">Unreadable files${i.files_error ? " · show" : ""}</div><div class="v">${i.files_error}</div></div>
       <div class="stat"><div class="k">AI failures</div><div class="v">${i.caption_errors}</div></div>
+      ${i.auto_checks ? `<div class="stat" title="New and changed drawings are checked against the 1–2 characters they look most like (Settings → My characters). ${i.auto_checks.left.toLocaleString()} left."><div class="k">Checking for characters</div><div class="v">${i.auto_checks.done.toLocaleString()}<small> / ${i.auto_checks.total.toLocaleString()}</small></div>${meter(i.auto_checks.done, i.auto_checks.total)}</div>` : ""}
       ${i.views ? `<div class="stat" title="Settings → Library → Preview size for layered files"><div class="k">${i.views.size ? `Previews · ${i.views.size} px` : "Removing previews"}</div><div class="v">${i.views.done.toLocaleString()}<small> / ${i.views.total.toLocaleString()}</small></div>${meter(i.views.done, i.views.total)}</div>` : ""}
       ${lk.model ? `<div class="stat" title="How much each drawing looks like your characters. Used to choose which drawings the AI checks for each character."><div class="k">Picture likeness</div><div class="v">${(lk.pictures_embedded || 0).toLocaleString()}<small> / ${(lk.pictures_total || 0).toLocaleString()}</small></div>${meter(lk.pictures_embedded || 0, lk.pictures_total || 0)}</div>` : ""}`;
     $("#statusDetail").innerHTML = `<dl class="kv">
@@ -801,7 +803,7 @@ async function loadStatus() {
       <dt>Picture model</dt><dd>${lk.model ? `<code>${esc(lk.model)}</code> ${o.image_embed_model_ready && !lk.error ? `<span class="ok">ready</span>` : `<span class="bad">${esc(lk.error || "missing — run: ollama pull " + lk.model)}</span>`} · finds characters` : "off (characters are ranked by colours and descriptions)"}</dd>
       <dt>Last scan</dt><dd>${i.last_scan ? new Date(i.last_scan * 1000).toLocaleTimeString() + ` · took ${i.last_scan_seconds}s` : "—"} · every ${s.config.rescan_minutes} min</dd>
       <dt>Layers</dt><dd>${s.config.index_psd_layers ? `${(i.layers || 0).toLocaleString()} layers of PSD/SAI/SAI 2/Clip Studio/GIMP files indexed for picture search` : "not indexed (Settings)"}</dd>
-      <dt>Now</dt><dd>${window.__build?.state === "running" ? "Build everything is running (see above)" : i.scanning ? "Scanning folders" : i.indexing_file ? "Reading " + short(i.indexing_file) : i.captioning_file ? "AI describing " + short(i.captioning_file) : i.describe_pending && !i.auto_describe ? `Waiting: ${i.describe_pending} drawings without AI description (manual mode)` : "Idle"}</dd>
+      <dt>Now</dt><dd>${window.__build?.state === "running" ? "Build everything is running (see above)" : i.scanning ? "Scanning folders" : i.indexing_file ? "Reading " + short(i.indexing_file) : i.captioning_file ? "AI describing " + short(i.captioning_file) : i.auto_checks ? `Checking new drawings for characters · ${i.auto_checks.left.toLocaleString()} left` : i.describe_pending && !i.auto_describe ? `Waiting: ${i.describe_pending} drawings without AI description (manual mode)` : "Idle"}</dd>
     </dl>`;
   }
 }

@@ -115,6 +115,27 @@ def _view_job() -> dict[str, Any] | None:
     return {"total": total, "done": total - left, "left": left, "size": job.get("size")}
 
 
+_auto_peak = 0
+
+
+def _auto_checks() -> dict[str, int] | None:
+    """Automatic character checks of new and changed drawings still waiting (Settings → My characters), as
+    {"left", "total"}; "total" is the most that waited since the queue was last empty, so a bar can show progress."""
+    global _auto_peak
+    try:
+        from . import prefs
+        if not prefs.get("auto_check_new"):
+            return None
+        left = db.one("SELECT COUNT(*) n FROM char_check_queue")["n"]
+    except Exception:  # noqa: BLE001
+        return None
+    if not left:
+        _auto_peak = 0
+        return None
+    _auto_peak = max(_auto_peak, left)
+    return {"left": left, "total": _auto_peak, "done": _auto_peak - left}
+
+
 def _view_size() -> int:
     try:
         from . import prefs
@@ -785,6 +806,7 @@ def stats() -> dict[str, Any]:
         "describe_pending": pending_descriptions(), "ai_error": state.ai_error,
         "likeness": _looks_status(),
         "views": _view_job(),
+        "auto_checks": _auto_checks(),
         "last_scan": state.last_scan, "last_scan_seconds": state.last_scan_seconds,
         "drawings_root": str(settings.drawings_root),
         "drawings_root_host": settings.to_host_path(str(settings.drawings_root)),
