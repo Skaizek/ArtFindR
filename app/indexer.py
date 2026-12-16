@@ -725,6 +725,23 @@ def _migrations() -> None:
         # again ('refresh' keeps them searchable meanwhile); a changed picture gets a new description and checks.
         db.x("UPDATE files SET status='refresh' WHERE ext='.sai' AND status='ok'")
         db.x("INSERT OR REPLACE INTO app_settings(key, value) VALUES ('migr_sai1_rebuild_v1', 'true')")
+    if "migr_negative_tags_v1" not in done:
+        # tags about what ISN'T in a drawing ("none", "no wings", "no clothing") made searches for those words find
+        # exactly the drawings without them: remove them, refresh search data (text vectors are remade in the
+        # background); descriptions are kept
+        changed = []
+        for r in db.q("SELECT id, tags FROM items WHERE tags IS NOT NULL AND tags <> ''"):
+            parts = [t.strip() for t in r["tags"].split(",") if t.strip()]
+            keep = [t for t in parts if not ollama.is_negative_tag(t)]
+            if len(keep) != len(parts):
+                changed.append((", ".join(keep), r["id"]))
+        if changed:
+            with db.tx() as c:
+                c.executemany("UPDATE items SET tags=?, embed_model=NULL WHERE id=?", changed)
+            for _, iid in changed:
+                db.refresh_fts(iid)
+            log.info("removed 'none' / 'no ...' tags from %d drawings", len(changed))
+        db.x("INSERT OR REPLACE INTO app_settings(key, value) VALUES ('migr_negative_tags_v1', 'true')")
     if "migr_embed_flag_v1" not in done:
         # "has a text embedding" is now read from embed_model (indexed) instead of the embedding itself
         db.x("UPDATE items SET embed_model=NULL WHERE embedding IS NULL AND embed_model IS NOT NULL")

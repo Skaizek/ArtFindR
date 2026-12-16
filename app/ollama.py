@@ -239,6 +239,15 @@ def _parse_json(text: str) -> dict[str, Any]:
     return {"description": text[:800], "tags": [], "characters": []}
 
 
+_NEGATIVE = re.compile(r"^(none|n/?a|nothing|unknown|no|no [^,]*|without [^,]*|not [^,]*|lack(s|ing)? of [^,]*|absence of [^,]*)$")
+
+
+def is_negative_tag(tag: str) -> bool:
+    """Tags about what ISN'T in the picture ("none", "no wings", "without background"): they hurt search, since
+    "no wings" contains the word you'd search for when you want wings."""
+    return bool(_NEGATIVE.match(tag.strip().lower()))
+
+
 def _salvage_json(text: str) -> dict[str, Any] | None:
     """Read the fields of an unfinished JSON answer: whole strings, and the last one even if it was cut off."""
     if not text.lstrip().startswith("{"):
@@ -305,8 +314,8 @@ def caption_image(jpeg: bytes, characters: list[dict[str, str]] | None = None, p
     prompt = f"""You are cataloguing an artist's drawings so they can be found later by search.
 Look at the image and answer ONLY with JSON: {{"description": str, "tags": [str], "characters": [str]}}
 
-description: 3-5 plain sentences. Start with the figures: for each one, what kind of creature or person it is and its distinctive body features, described precisely: head and face shape, ears (size and shape, e.g. very large pointed ears), horns, hair or mane, wings, tail, body build, hands or paws, markings and patterns (stripes, spots, swirls), clothing and accessories (collars, scarves, jewellery, bells, emblems){with_colours}. Then what they are DOING (pose, action, e.g. flying, sitting, holding X), the background or setting, and the drawing stage (rough sketch, lineart, flat colours, fully rendered, painting). Mood and style: a few words at most. Describe only what you can see; don't guess names or hidden details.
-tags: 10-25 short lowercase keywords (single words or 2-word phrases): creature type, body features (e.g. large ears, curved horns, bat wings, striped tail), clothing and accessories, {colour_tags}actions, held objects, setting, art stage, composition (portrait, full body, character sheet, comic page...).
+description: 3-5 plain sentences. Start with the figures: for each one, what kind of creature or person it is and its distinctive body features, described precisely: head and face shape, ears (size and shape, e.g. very large pointed ears), horns, hair or mane, wings, tail, body build, hands or paws, markings and patterns (stripes, spots, swirls), clothing and accessories (collars, scarves, jewellery, bells, emblems){with_colours}. Then what they are DOING (pose, action, e.g. flying, sitting, holding X), the background or setting, and the drawing stage (rough sketch, lineart, flat colours, fully rendered, painting). Mood and style: a few words at most. Describe only what you can see; don't guess names or hidden details, and don't list what's missing ("no ears", "no wings").
+tags: 10-25 short lowercase keywords (single words or 2-word phrases): creature type, body features (e.g. large ears, curved horns, bat wings, striped tail), clothing and accessories, {colour_tags}actions, held objects, setting, art stage, composition (portrait, full body, character sheet, comic page...). Only things that ARE in the picture: never tags like "none", "no wings" or "without background".
 {sketch_note}{_characters_block(characters)}
 File name hint (may be meaningless): {path_hint}"""
     raw = _chat(prompt, [jpeg], CAPTION_SCHEMA, num_predict=1000)
@@ -322,6 +331,7 @@ File name hint (may be meaningless): {path_hint}"""
     elif not isinstance(raw_tags, list):
         raw_tags = []
     tags = [str(t).strip().strip("-•* ").lower() for t in raw_tags if len(str(t).strip()) > 1]
+    tags = [t for t in tags if not is_negative_tag(t)]
     known = {c["name"].lower(): c["name"] for c in characters}
     for c in characters:
         for a in (c.get("aliases") or "").split(","):
