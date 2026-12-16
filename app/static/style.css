@@ -363,7 +363,23 @@ dialog.viewer[open] { display: grid; }
 dialog.viewer::backdrop { background: #000; }
 .viewer-stage { position: relative; display: grid; place-items: center; min-width: 0; min-height: 0;
   background: #0b0b0c; }
-.viewer-stage img { max-width: calc(100% - 48px); max-height: calc(100vh - 48px); object-fit: contain; background: #fff; border-radius: 4px; }
+/* the picture: "fill" scales it to the space (up too, see fitViewer in app.js); "original" is pixel for pixel and scrolls */
+.viewer-stage { grid-template-rows: 1fr auto; place-items: stretch; }
+.viewer-canvas { overflow: auto; display: flex; min-width: 0; min-height: 0; padding: 24px 24px 8px; }
+.viewer-canvas img { margin: auto; flex: none; background: #fff; border-radius: 4px; display: block; }
+.viewer-canvas.original img { image-rendering: auto; }
+.view-seg { justify-self: center; margin: 4px 0 14px; }
+/* segmented buttons (viewer toggle, Settings) */
+.seg { display: inline-flex; border: 1px solid var(--outline); border-radius: 20px; overflow: hidden; flex: none; }
+.seg button { height: 36px; padding: 0 16px; border: 0; background: none; color: var(--on-surface); cursor: pointer;
+  font: inherit; font-size: 13px; font-weight: 500; }
+.seg button + button { border-left: 1px solid var(--outline); }
+.seg button.on { background: var(--secondary-container); color: var(--on-secondary-container); }
+.view-seg { background: rgba(20,20,22,.85); border-color: #555; }
+.view-seg button { color: #ddd; }
+.view-seg button + button { border-left-color: #555; }
+.view-seg button.on { background: #3a4a5c; color: #fff; }
+.set-actions { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; justify-content: flex-end; }
 .viewer-close { position: absolute; top: 12px; left: 12px; z-index: 2; }
 .viewer-info { background: var(--surface); overflow-y: auto; padding: 8px 0 32px; }
 .vi-head { display: flex; align-items: center; gap: 8px; padding: 8px 16px 8px 24px; }
@@ -410,7 +426,7 @@ dialog.viewer::backdrop { background: #000; }
   .grid { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }
   .two { grid-template-columns: 1fr; } .build-row { flex-direction: column; align-items: stretch; }
   dialog.viewer { grid-template-columns: 1fr; grid-template-rows: 50vh auto; overflow-y: auto; }
-  .viewer-stage img { max-height: calc(50vh - 24px); }
+  .viewer-canvas { padding: 12px 12px 4px; }
 }
 
 /* infinite scroll: next page loads when this comes near the screen */
@@ -464,3 +480,5 @@ details.set-group[open] > summary::before { transform: rotate(90deg); }
 .skip-ic { font-size: 0.7em; line-height: 0; vertical-align: super; margin-left: 2px; cursor: pointer;
   color: inherit; opacity: .7; font-family: system-ui, sans-serif; }
 .skip-ic:hover { opacity: 1; }
+.setting > .seg, .setting > .set-actions { flex: none; width: max-content; }
+.seg button { flex: none; white-space: nowrap; }

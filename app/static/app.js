@@ -274,6 +274,35 @@ async function showRecent() {
 
 // ---------------------------------------------------------------- viewer
 const detail = $("#detail");
+// how the picture is shown: "fill" = as big as the space allows (small drawings are scaled up too),
+// "original" = pixel for pixel, scrolling if it's bigger. Default from Settings → Library; the buttons under the
+// picture switch it for this visit.
+let viewDefault = "fill", viewMode = null;
+const markSeg = (seg, mode) => seg.querySelectorAll("button").forEach((b) => b.classList.toggle("on", b.dataset.mode === mode));
+api("/api/settings").then((s) => { viewDefault = s.view_default || "fill"; }).catch(() => {});
+function fitViewer() {
+  const img = $("#dImg"), box = $("#dCanvas");
+  const nw = img.naturalWidth, nh = img.naturalHeight;
+  if (!nw || !nh) return;
+  const mode = viewMode || viewDefault;
+  box.classList.toggle("original", mode === "original");
+  markSeg($("#dViewSeg"), mode);
+  let k = 1;
+  if (mode === "fill") {
+    const cs = getComputedStyle(box);
+    const w = box.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
+    const h = box.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom);
+    k = Math.max(0.01, Math.min(w / nw, h / nh));
+  }
+  img.style.width = Math.round(nw * k) + "px";
+  img.style.height = Math.round(nh * k) + "px";
+}
+$("#dImg").addEventListener("load", fitViewer);
+window.addEventListener("resize", () => { if (detail.open) fitViewer(); });
+$("#dViewSeg").onclick = (e) => {
+  const b = e.target.closest("button[data-mode]"); if (!b) return;
+  viewMode = b.dataset.mode; fitViewer();
+};
 function pathItem(path, ext, sub, icon = "file") {
   return `<div class="list-item">${ic(icon)}<div class="txt"><div class="p">${esc(path)}</div>
     ${sub ? `<div class="s">${sub}</div>` : ""}</div>
@@ -377,6 +406,7 @@ async function openDetail(id, hit) {
     catch (err) { snack(err.message); b.disabled = false; b.innerHTML = `${ic("sparkle")}Try again`; }
   };
   if (!detail.open) detail.showModal();
+  fitViewer();   // the size of the space is only known once the viewer is open
   $("#dInfo").scrollTop = 0;
 }
 document.addEventListener("keydown", (e) => {
@@ -653,7 +683,8 @@ async function loadStatus() {
     <div class="lbl"><span>Files indexed</span><span>${i.files_ok} / ${i.files - (i.files_error || 0)}${skippedIcon(i)}</span></div>${meter(i.files_ok, i.files - (i.files_error || 0))}
     <div class="lbl"><span>Described by AI</span><span>${i.captioned} / ${i.items}</span></div>${meter(i.captioned, i.items)}
     ${!i.auto_describe && !i.describe_now && i.describe_pending ? `<div class="now">AI descriptions: manual · ${i.describe_pending} waiting</div>` : ""}
-    ${i.files_refresh ? `<div class="now" title="Picture search got better at sketches and lineart. Your files are read again in the background; search works meanwhile and your tags are kept.">Updating picture search · ${i.files_refresh.toLocaleString()} files left</div>` : ""}
+    ${i.views ? `<div class="lbl" style="margin-top:12px"><span>${i.views.size ? `Building ${i.views.size} px previews` : "Removing previews"}</span><span>${i.views.done.toLocaleString()} / ${i.views.total.toLocaleString()}</span></div>${meter(i.views.done, i.views.total)}` : ""}
+    ${i.files_refresh && !i.views ? `<div class="now" title="Picture search got better at sketches and lineart. Your files are read again in the background; search works meanwhile and your tags are kept.">Updating picture search · ${i.files_refresh.toLocaleString()} files left</div>` : ""}
     ${i.scanning ? `<div class="now">Scanning folders…</div>` : i.indexing_file ? `<div class="now">Reading ${short(i.indexing_file)}${i.indexing_alone ? ` (big file, alone)` : i.indexing_count > 1 ? ` + ${i.indexing_count - 1} more` : ""}</div>`
       : i.captioning_file ? `<div class="now">AI: ${short(i.captioning_file)}</div>` : ""}
     <div class="now" style="opacity:.6">ArtFindR ${esc(s.version || "")}</div>`;
@@ -676,6 +707,7 @@ async function loadStatus() {
       <div class="stat"><div class="k">Described by AI</div><div class="v">${i.captioned}<small> / ${i.items}</small></div>${meter(i.captioned, i.items)}</div>
       <div class="stat${i.files_error ? " clickable" : ""}" ${i.files_error ? `onclick="showUnreadable()" title="Show the files and why"` : ""}><div class="k">Unreadable files${i.files_error ? " · show" : ""}</div><div class="v">${i.files_error}</div></div>
       <div class="stat"><div class="k">AI failures</div><div class="v">${i.caption_errors}</div></div>
+      ${i.views ? `<div class="stat" title="Settings → Library → Preview size for layered files"><div class="k">${i.views.size ? `Previews · ${i.views.size} px` : "Removing previews"}</div><div class="v">${i.views.done.toLocaleString()}<small> / ${i.views.total.toLocaleString()}</small></div>${meter(i.views.done, i.views.total)}</div>` : ""}
       ${lk.model ? `<div class="stat" title="How much each drawing looks like your characters. Used to choose which drawings the AI checks for each character."><div class="k">Picture likeness</div><div class="v">${(lk.pictures_embedded || 0).toLocaleString()}<small> / ${(lk.pictures_total || 0).toLocaleString()}</small></div>${meter(lk.pictures_embedded || 0, lk.pictures_total || 0)}</div>` : ""}`;
     $("#statusDetail").innerHTML = `<dl class="kv">
       <dt>Drawings folder</dt><dd><code>${esc(i.drawings_root_host)}</code> · read-only</dd>
@@ -764,6 +796,7 @@ async function loadSettings() {
   $("#setCheckModel").value = s.check_model || "";
   $("#setCheckSize").value = s.check_size;
   $("#setViewSize").value = s.view_size;
+  viewDefault = s.view_default || "fill"; markSeg($("#setViewDefault"), viewDefault);
   const models = lastStatus?.ollama?.models || [];
   $("#modelList").innerHTML = models.map((m) => `<option value="${esc(m)}">`).join("");
   $("#setLayers").checked = !!s.index_layers;
@@ -792,9 +825,19 @@ $("#setAutoCheck").onchange = (e) => saveSetting({ auto_check_new: e.target.chec
 $("#setFill").onchange = (e) => saveSetting({ auto_fill_refs: e.target.checked }, e.target.checked ? "Found drawings will be added to references" : "References are only filled when you press the button");
 $("#setProfile").onchange = (e) => saveSetting({ auto_profile: e.target.checked }, e.target.checked ? "Missing descriptions will be written automatically" : "Descriptions are only written when you press the button");
 $("#setParallel").onchange = (e) => saveSetting({ ai_parallel: +e.target.value }, `${Math.max(1, Math.min(8, +e.target.value || 1))} AI request(s) at the same time`);
-$("#setViewSize").onchange = (e) => {
-  const v = Math.max(0, +e.target.value || 0);
-  saveSetting({ view_size: v }, v ? `Layered files get ${Math.max(512, Math.min(8192, v))} px previews: re-reading them` : "Bigger previews turned off: re-reading layered files");
+$("#setViewBuild").onclick = async () => {
+  const v = Math.max(0, +$("#setViewSize").value || 0);
+  try {
+    const r = await api("/api/views/build", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ size: v }) });
+    $("#setViewSize").value = r.size;
+    snack(r.size ? `Building ${r.size} px previews for ${r.files.toLocaleString()} layered files. Progress is in the bottom-left panel` : `Removing the bigger previews from ${r.files.toLocaleString()} layered files`);
+    loadStatus();
+  } catch (e) { snack(e.message); }
+};
+$("#setViewDefault").onclick = (e) => {
+  const b = e.target.closest("button[data-mode]"); if (!b) return;
+  viewDefault = viewMode = b.dataset.mode; markSeg($("#setViewDefault"), viewDefault);
+  saveSetting({ view_default: viewDefault }, viewDefault === "fill" ? "Drawings open filling the preview" : "Drawings open at their original size");
 };
 $("#setCheckSize").onchange = (e) => saveSetting({ check_size: +e.target.value }, `Character checks use ${Math.max(256, Math.min(1024, +e.target.value || 512))} px pictures`);
 $("#setCheckModel").onchange = (e) => saveSetting({ check_model: e.target.value.trim() }, e.target.value.trim() ? `Character checks now use ${e.target.value.trim()}` : "Character checks use the vision model");

@@ -34,6 +34,7 @@ DEFAULTS: dict[str, Any] = {
     # pixels per side of the side-by-side picture (512: tested best balance; 768 slightly better, slower)
     "check_size": 512,
     "view_size": 0,              # Library: bigger viewer picture for layered files (px, 0 = off)
+    "view_default": "fill",      # Library: how drawing details show a picture: "fill" or "original"
     # a character check counts as FOUND at this probability (%); 50 % up to this = unsure (shown in Maybe)
     "found_probability": 90,
     # new and changed drawings are checked for the characters they look most like
@@ -113,6 +114,8 @@ def update(values: dict[str, Any]) -> dict[str, Any]:
             v = max(0, min(90, int(v)))
         elif k == "found_probability":
             v = max(50, min(99, int(v)))
+        elif k == "view_default":
+            v = "original" if str(v) == "original" else "fill"
         elif k == "view_size":
             v = 0 if int(v) <= 0 else max(512, min(8192, int(v)))
         elif k == "check_size":

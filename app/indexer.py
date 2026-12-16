@@ -80,6 +80,41 @@ def view_path(item_id: int) -> Path:
     return settings.thumbs_dir / f"{item_id}_v.webp"
 
 
+def start_view_build(size: int) -> int:
+    """Settings → Library → "Apply and build previews": re-read every file the browser can't show itself, so it gets
+    (or loses) its bigger preview. Descriptions and character finds stay: the picture itself doesn't change.
+    Returns how many files will be read."""
+    import json
+    from .reader import BROWSER_VIEWABLE
+    marks = ",".join("?" * len(BROWSER_VIEWABLE))
+    with db.tx() as c:
+        c.execute(f"UPDATE files SET status='refresh' WHERE status='ok' AND ext NOT IN ({marks})", BROWSER_VIEWABLE)
+        n = c.execute(f"SELECT COUNT(*) FROM files WHERE status='refresh' AND ext NOT IN ({marks})",
+                      BROWSER_VIEWABLE).fetchone()[0]
+        c.execute("INSERT OR REPLACE INTO app_settings(key, value) VALUES ('view_job', ?)",
+                  (json.dumps({"total": n, "size": int(size), "started": time.time()}),))
+    state.scan_requested.set()
+    return n
+
+
+def _view_job() -> dict[str, Any] | None:
+    """Progress of the preview build, or None when there's none (finished jobs are cleared here)."""
+    import json
+    r = db.one("SELECT value FROM app_settings WHERE key='view_job'")
+    if r is None:
+        return None
+    job = json.loads(r["value"])
+    from .reader import BROWSER_VIEWABLE
+    marks = ",".join("?" * len(BROWSER_VIEWABLE))
+    left = db.one(f"SELECT COUNT(*) n FROM files WHERE status='refresh' AND ext NOT IN ({marks})", BROWSER_VIEWABLE)["n"]
+    if left == 0:
+        db.x("DELETE FROM app_settings WHERE key='view_job'")
+        log.info("previews for layered files are ready (%s px, %d files)", job.get("size"), job.get("total"))
+        return None
+    total = max(job.get("total", 0), left)
+    return {"total": total, "done": total - left, "left": left, "size": job.get("size")}
+
+
 def _view_size() -> int:
     try:
         from . import prefs
@@ -683,6 +718,7 @@ def stats() -> dict[str, Any]:
         "describe_now": state.describe_now,
         "describe_pending": pending_descriptions(), "ai_error": state.ai_error,
         "likeness": _looks_status(),
+        "views": _view_job(),
         "last_scan": state.last_scan, "last_scan_seconds": state.last_scan_seconds,
         "drawings_root": str(settings.drawings_root),
         "drawings_root_host": settings.to_host_path(str(settings.drawings_root)),
