@@ -278,7 +278,9 @@ $("#searchForm").onsubmit = async (e) => {
         who = d.characters_detected[0];
         const chars = d.characters_detected.map((c) => `<span class="chip assist char">${ic("person")}${esc(c)}</span>`).join("");
         $("#queryInfo").innerHTML = `<span><b>${d.total.toLocaleString()}</b> result${d.total === 1 ? "" : "s"}</span>${chars}
-          ${d.semantic ? "" : `<span class="chip assist" title="No embedding model: only words are matched, not meaning">Keywords only</span>`}`;
+          ${d.semantic ? "" : d.words_only_reason === "busy" ? `<span class="chip assist" title="Ollama didn't answer within a few seconds (it's probably describing or checking drawings), so this search matched words only. Search again in a moment for meaning too.">Words only: Ollama busy</span>`
+            : d.words_only_reason === "loading" ? `<span class="chip assist" title="ArtFindR just started and is still loading its search data. Meaning search works in a moment.">Words only: still starting</span>`
+            : `<span class="chip assist" title="No embedding model: only words are matched, not meaning">Keywords only</span>`}`;
         if (who) feed.empty = [`No drawings confirmed as ${who} yet`, `Open My characters and press “Find in my drawings”, or confirm the ones below.`];
       },
       onEnd: (d) => {

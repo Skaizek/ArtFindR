@@ -453,6 +453,8 @@ drawing details switch between the two at any time.
 | `INDEX_WORKERS` | `0` | Files read at the same time. `0` = automatic: CPU cores − 1, at most 4. Each needs up to ~1 GB RAM for big PSD/SAI files |
 | `BIG_FILE_MB` | `400` | Files at least this big are read alone, with all the memory (other workers wait) |
 | `FAST_PICTURE_SEARCH_FROM` | `1000000` | Number of stored image points above which picture search uses two passes |
+| `PICTURE_SEARCH_QUICK_POINTS` | `250` | How many of the screenshot's points the quick first pass compares (more = slower, rarely better) |
+| `SEARCH_OLLAMA_WAIT` | `6` | Seconds a word search waits for Ollama's meaning vector before searching by words only (Ollama busy) |
 | `SHOW_PATHS_AS` | = `DRAWINGS_DIR` | How paths are shown in the UI, e.g. `\\truenas\Art` for an SMB share |
 | `VISION_MODEL` | `qwen3.5:4b` | Any Ollama model with image input |
 | `EMBED_MODEL` | `qwen3-embedding:0.6b` | Text embedding model. Empty = keyword search only |

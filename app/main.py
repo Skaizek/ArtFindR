@@ -47,6 +47,7 @@ async def _log_requests(request, call_next):
 @app.on_event("startup")
 def _startup() -> None:
     activity.start()
+    search.cache.start()            # search data loads in the background: the page is usable at once
     indexer.start()
 
 
@@ -271,7 +272,7 @@ def recent(limit: int = 50, offset: int = 0, sort: str = "modified", order: str 
             WHERE i.layer_name IS NULL ORDER BY {col} {d}, i.id {d} LIMIT ? OFFSET ?""",
         (limit, offset))
     total = db.one("SELECT COUNT(*) n FROM items WHERE layer_name IS NULL")["n"]
-    c = search.cache.get()
+    c = search.cache.get(wait=False)                 # listing drawings never waits for the search data
     return {"results": search._hydrate([(r["id"], 0.0, {"match": "recent"}) for r in rows], c),
             "total": total, "offset": offset, "has_more": offset + len(rows) < total}
 

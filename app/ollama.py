@@ -658,7 +658,7 @@ def embed_images(jpegs: list[bytes]) -> np.ndarray:
     return vecs
 
 
-def embed(texts: list[str]) -> np.ndarray | None:
+def embed(texts: list[str], timeout: float = 120) -> np.ndarray | None:
     """Normalized embeddings, or None when no embedding model is configured/available."""
     if not settings.embed_model or not texts:
         return None
@@ -666,7 +666,7 @@ def embed(texts: list[str]) -> np.ndarray | None:
                                "keep_alive": keep_alive()}
     if settings.embed_on_cpu:
         payload["options"] = {"num_gpu": 0}
-    out = _post("/api/embed", payload, timeout=120)
+    out = _post("/api/embed", payload, timeout=timeout)
     vecs = np.asarray(out.get("embeddings") or [], dtype=np.float32)
     if vecs.ndim != 2 or len(vecs) != len(texts):
         raise OllamaError("unexpected embedding response")

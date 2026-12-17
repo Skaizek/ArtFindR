@@ -62,57 +62,93 @@ class _Cache:
         self.emb_pos: dict[int, int] = {}
         self.built_at = 0.0
         self.build_seconds = 0.0
+        self._starts = np.zeros(0, dtype=np.int64)
+        self._counts = np.zeros(0, dtype=np.int64)
 
     def load(self) -> None:
-        """Read everything from the database (slow on a big library: it runs in the background)."""
-        if True:
-            t0 = time.time()
-            # streamed: the rows (with their big picture data) are never all in memory at once
-            ids, dh, ph, colors = [], [], [], []
-            des, xy, owner = [], [], []
-            emb_ids, embs = [], []
-            self.orb_slices = {}
-            start = 0
-            zero_color = np.zeros(128, np.float32)
-            for k, r in enumerate(db.iter("SELECT id, width, height, dhash, phash, color, orb, orb_count, embedding, "
-                                          "embed_model FROM items ORDER BY id")):
-                ids.append(r["id"])
-                dh.append(_u64(r["dhash"] or 0))
-                ph.append(_u64(r["phash"] or 0))
-                colors.append(np.frombuffer(r["color"], dtype=np.float32) if r["color"] else zero_color)
-                c = r["orb_count"] or 0
-                if c and r["orb"]:
-                    p, d = imaging.unpack_orb(r["orb"], c)
-                    des.append(d.copy()); xy.append(_aspect(p, r["width"], r["height"]).astype(np.float16))
-                    owner.append(np.full(c, k, dtype=np.int32))
-                    self.orb_slices[k] = (start, start + c)
-                    start += c
-                if r["embedding"] and r["embed_model"] == settings.embed_model:
-                    emb_ids.append(r["id"])
-                    embs.append(np.frombuffer(r["embedding"], dtype=np.float32).copy())
-            n = len(ids)
-            self.ids = np.array(ids, dtype=np.int64)
-            self.pos = {int(i): k for k, i in enumerate(self.ids)}
-            self.dh = np.array(dh, dtype=np.uint64)
-            self.ph = np.array(ph, dtype=np.uint64)
-            self.color = np.stack(colors) if n else np.zeros((0, 128), np.float32)
-            del colors
-            self.orb_des = np.concatenate(des) if des else np.zeros((0, 32), np.uint8)
-            del des
-            self.orb_xy = np.concatenate(xy) if xy else np.zeros((0, 2), np.float16)   # half precision: plenty
-            del xy
-            self.orb_owner = np.concatenate(owner) if owner else np.zeros(0, np.int32)
-            del owner
-            self.emb_ids = np.array(emb_ids, dtype=np.int64)
-            self.emb = np.stack(embs) if embs else np.zeros((0, 1), np.float32)
-            del embs
-            self.emb_pos = {int(i): k for k, i in enumerate(self.emb_ids)}
-            self._build_quick()
-            self.built_at = time.time()
-            self.build_seconds = self.built_at - t0
-            log.info("search cache rebuilt in %.1fs: %d items, %d orb descriptors, %d embeddings%s",
-                     self.build_seconds, n, len(self.orb_des), len(self.emb_ids),
-                     ", two-pass picture search" if self.quick_des is not None else "")
+        """Read everything from the database (slow on a big library: it runs in the background).
+        Arrays are sized up front and filled row by row with as little Python work as possible, and other
+        requests get the processor every few hundred rows, so the Library and searches stay quick meanwhile."""
+        t0 = time.time()
+        tot = db.one("SELECT COUNT(*) n, COALESCE(SUM(CASE WHEN orb IS NOT NULL AND orb_count > 0 THEN orb_count END), 0) p "
+                     "FROM items")
+        n_cap, p_cap = max(int(tot["n"]), 1), max(int(tot["p"]), 1)
+        ids = np.zeros(n_cap, np.int64)
+        dh = np.zeros(n_cap, np.uint64)
+        ph = np.zeros(n_cap, np.uint64)
+        color = np.zeros((n_cap, 128), np.float32)
+        counts = np.zeros(n_cap, np.int64)
+        scale = np.ones((n_cap, 2), np.float32)              # keeps each drawing's proportions (see _aspect)
+        des = np.empty((p_cap, 32), np.uint8)
+        xy = np.empty((p_cap, 2), np.float32)
+        emb_ids, embs = [], []
+        mask = 0xFFFFFFFFFFFFFFFF
+        k = start = 0
+        for r in db.iter("SELECT id, width, height, dhash, phash, color, orb, orb_count, embedding, "
+                         "embed_model FROM items ORDER BY id"):
+            if k >= n_cap:                                   # drawings added while reading
+                n_cap *= 2
+                ids, dh, ph, counts = (np.resize(a, n_cap) for a in (ids, dh, ph, counts))
+                color = np.resize(color, (n_cap, 128)); scale = np.resize(scale, (n_cap, 2))
+            ids[k] = r["id"]
+            dh[k] = (r["dhash"] or 0) & mask
+            ph[k] = (r["phash"] or 0) & mask
+            if r["color"]:
+                color[k] = np.frombuffer(r["color"], dtype=np.float32)
+            else:
+                color[k] = 0.0
+            c = r["orb_count"] or 0
+            blob = r["orb"]
+            if c and blob:
+                if start + c > p_cap:
+                    p_cap = max(p_cap * 2, start + c)
+                    des = np.resize(des, (p_cap, 32)); xy = np.resize(xy, (p_cap, 2))
+                xy[start:start + c] = np.frombuffer(blob, dtype=np.float32, count=c * 2).reshape(c, 2)
+                des[start:start + c] = np.frombuffer(blob, dtype=np.uint8, count=c * 32, offset=c * 8).reshape(c, 32)
+                w, h = max(r["width"] or 1, 1), max(r["height"] or 1, 1)
+                m = float(max(w, h))
+                scale[k] = (w / m, h / m)
+                counts[k] = c
+                start += c
+            else:
+                counts[k] = 0
+            if r["embedding"] and r["embed_model"] == settings.embed_model:
+                emb_ids.append(r["id"])
+                embs.append(np.frombuffer(r["embedding"], dtype=np.float32).copy())
+            k += 1
+            if k % 400 == 0:
+                time.sleep(0)                                # let waiting requests run
+        n = k
+        counts = counts[:n]
+        self.ids = ids[:n].copy()
+        self.pos = {int(i): j for j, i in enumerate(self.ids)}
+        self.dh = dh[:n].copy()
+        self.ph = ph[:n].copy()
+        self.color = color[:n].copy() if n else np.zeros((0, 128), np.float32)
+        del color, dh, ph, ids
+        owner = np.repeat(np.arange(n, dtype=np.int32), counts)
+        self.orb_owner = owner
+        self.orb_des = des[:start] if start < len(des) else des
+        if start < len(des):
+            self.orb_des = self.orb_des.copy()
+        del des
+        # points scaled by the longest side (as _aspect does), half precision: plenty
+        self.orb_xy = (xy[:start] * scale[:n][owner]).astype(np.float16)
+        del xy, scale
+        starts = np.concatenate([[0], np.cumsum(counts)[:-1]]) if n else np.zeros(0, np.int64)
+        has = np.nonzero(counts)[0]
+        self.orb_slices = {int(j): (int(starts[j]), int(starts[j] + counts[j])) for j in has}
+        self._starts, self._counts = starts, counts
+        self.emb_ids = np.array(emb_ids, dtype=np.int64)
+        self.emb = np.stack(embs) if embs else np.zeros((0, 1), np.float32)
+        del embs
+        self.emb_pos = {int(i): j for j, i in enumerate(self.emb_ids)}
+        self._build_quick()
+        self.built_at = time.time()
+        self.build_seconds = self.built_at - t0
+        log.info("search cache rebuilt in %.1fs: %d items, %d orb descriptors, %d embeddings%s",
+                 self.build_seconds, n, len(self.orb_des), len(self.emb_ids),
+                 ", two-pass picture search" if self.quick_des is not None else "")
 
     def with_texts(self, ids: set) -> "_Cache":
         """A copy with the embeddings of these drawings refreshed (after the AI described them)."""
@@ -154,18 +190,29 @@ class _Cache:
             self.quick_owner = np.zeros(0, dtype=np.int32)
             return
         # points are stored grouped by scale (fine details first); take them evenly across all scales, so the
-        # quick pass still finds a drawing that the screenshot shows bigger or smaller than it is stored
-        idx = np.concatenate([_spread(a, b, QUICK_PER_ITEM) for a, b in self.orb_slices.values()])
+        # quick pass still finds a drawing that the screenshot shows bigger or smaller than it is stored.
+        # Same picks as _spread() for every drawing, worked out for all of them at once.
+        counts = self._counts
+        has = counts > 0
+        a, c = self._starts[has], counts[has]
+        k = np.minimum(c, QUICK_PER_ITEM)
+        first = np.concatenate([[0], np.cumsum(k)[:-1]])
+        j = np.arange(int(k.sum())) - np.repeat(first, k)        # 0..k-1 within each drawing
+        a_r, c_r, k_r = np.repeat(a, k), np.repeat(c, k), np.repeat(k, k)
+        step = np.where(k_r > 1, (c_r - 1) / np.maximum(k_r - 1, 1), 0.0)
+        idx = np.where(c_r <= QUICK_PER_ITEM, a_r + j, (j * step + a_r).astype(np.int64))
         self.quick_des = self.orb_des[idx]
         self.quick_owner = self.orb_owner[idx]
 
 
 class _CacheHolder:
-    """Gives searches the current in-memory search data without ever making them wait for the database.
+    """Gives searches the current in-memory search data without making them wait for the database.
 
     - new descriptions/embeddings (the AI at work): only those drawings are read and patched in;
     - new, changed or removed drawings: the whole cache is reloaded in the background, and searches use the
-      previous version until it's ready (only the very first load, at startup, is waited for).
+      previous version until it's ready;
+    - at startup the first load runs in the background too: the Library, drawing details and word search
+      don't wait for it (word search uses words only until then); picture search waits, it needs the data.
     Each search gets one consistent snapshot, which is swapped as a whole."""
 
     def __init__(self) -> None:
@@ -174,6 +221,31 @@ class _CacheHolder:
         self.picture_version = -1
         self.building = False
         self.during_build: set[int] = set()
+        self.ready = threading.Event()
+        self.first_started = False
+        self.empty = _Cache()
+
+    def start(self) -> None:
+        """Begin the first load in the background (called at app start)."""
+        with self.lock:
+            if self.first_started or self.snap is not None:
+                return
+            self.first_started = True
+        threading.Thread(target=self._first, daemon=True, name="search-cache-first").start()
+
+    def _first(self) -> None:
+        try:
+            v = state.picture_version
+            new = _Cache()
+            new.load()
+            state.take_text_changes()
+            with self.lock:
+                if self.snap is None:
+                    self.snap, self.picture_version = new, v
+        except Exception:  # noqa: BLE001
+            log.exception("search cache first load failed")
+        finally:
+            self.ready.set()
 
     def _build(self, version: int) -> None:
         try:
@@ -190,15 +262,23 @@ class _CacheHolder:
         finally:
             self.building = False
 
-    def get(self) -> _Cache:
+    def loading(self) -> bool:
+        return self.snap is None
+
+    def get(self, wait: bool = True) -> _Cache:
         if self.snap is None:
-            with self.lock:
-                if self.snap is None:
-                    v = state.picture_version
-                    new = _Cache()
-                    new.load()
-                    state.take_text_changes()
-                    self.snap, self.picture_version = new, v
+            self.start()
+            if not wait:
+                return self.empty
+            self.ready.wait()
+            if self.snap is None:                  # the background load failed: try once more, here
+                with self.lock:
+                    if self.snap is None:
+                        v = state.picture_version
+                        new = _Cache()
+                        new.load()
+                        state.take_text_changes()
+                        self.snap, self.picture_version = new, v
         snap = self.snap
         if (self.picture_version != state.picture_version and not self.building
                 and time.time() - snap.built_at >= max(60.0, 3 * snap.build_seconds)):
@@ -219,7 +299,9 @@ cache = _CacheHolder()
 # of every drawing (taken evenly over all scales), then the best 400 drawings are compared in full.
 QUICK_FROM = int(os.getenv("FAST_PICTURE_SEARCH_FROM", "1000000"))
 QUICK_PER_ITEM = 120
-QUICK_QUERY = 300
+# the quick pass compares this many of the screenshot's points (spread over all sizes); tested on a library of 92,000
+# drawings and layers: 150-300 find the right drawing as often as all ~600 points, and 250 is over twice as fast
+QUICK_QUERY = int(os.getenv("PICTURE_SEARCH_QUICK_POINTS", "250"))
 SHORTLIST = 400
 _THREADS = max(1, min(8, os.cpu_count() or 1))
 _pool = ThreadPoolExecutor(_THREADS, thread_name_prefix="match")
@@ -451,10 +533,29 @@ def name_matches(query: str, only_layered: bool, sort: str, order: str, c: "_Cac
     return _hydrate(found[:NAME_MATCH_LIMIT], c), len(found)
 
 
+# Word search asks Ollama for the meaning of the words. While Ollama is busy describing or checking drawings that
+# request can wait in its queue for a long time, so the search waits this long at most and then uses words only.
+QUERY_EMBED_WAIT = float(os.getenv("SEARCH_OLLAMA_WAIT", "6"))
+_query_vectors: "dict[tuple[str, str], np.ndarray]" = {}
+
+
+def _query_vector(text: str) -> "np.ndarray | None":
+    """The meaning vector of a search (remembered, so paging and re-sorting don't ask Ollama again)."""
+    key = (text, settings.embed_model)
+    if key in _query_vectors:
+        return _query_vectors[key]
+    v = ollama.embed([text], timeout=QUERY_EMBED_WAIT)
+    if v is not None:
+        _query_vectors[key] = v
+        while len(_query_vectors) > 200:
+            _query_vectors.pop(next(iter(_query_vectors)))
+    return v
+
+
 def text_search(query: str, limit: int = 60, rerank: bool = False,
                 only_layered: bool = False, offset: int = 0, sort: str = "relevance",
                 order: str = "desc") -> dict[str, Any]:
-    c = cache.get()
+    c = cache.get(wait=False)
     key = (query.strip().lower(), rerank, only_layered, sort, order)
     hit = _recent_searches.get(key)
     if offset > 0 and hit and time.time() - hit[0] < 600:
@@ -468,7 +569,11 @@ def text_search(query: str, limit: int = 60, rerank: bool = False,
     page = lifted[offset:offset + limit]
     last = offset + limit >= len(lifted)
     names, names_total = name_matches(query, only_layered, sort, order, c) if offset == 0 else ([], 0)
+    why = None
+    if not sem_used and settings.embed_model and ollama.enabled():
+        why = "loading" if cache.loading() else "busy" if len(c.emb_ids) else None
     return {
+        "words_only_reason": why,
         "name_matches": names, "name_matches_total": names_total,
         "query": query, "count": len(page), "total": len(lifted), "offset": offset, "has_more": not last,
         "results": _hydrate(page, c),
@@ -506,14 +611,14 @@ def _rank_all(query: str, rerank: bool, only_layered: bool, c: "_Cache") -> tupl
             if ch.get("description"):
                 expanded += f". {ch['name']} is {ch['description']}"
         try:
-            qv = ollama.embed([expanded])
+            qv = _query_vector(expanded)
             if qv is not None and qv.shape[1] == c.emb.shape[1]:
                 sims = c.emb @ qv[0]
                 order = np.argsort(-sims)[:1000]
                 fuse([int(c.emb_ids[j]) for j in order if sims[j] > 0.2], 1.0)
                 sem_used = True
         except ollama.OllamaError as e:
-            log.info("query embedding failed: %s", e)
+            log.info("query embedding failed (searching by words only): %s", e)
 
     # 3) a character was named: drawings that LOOK like it count too (picture likeness, if set up), so a drawing
     #    with a thin or wrong description still shows up among the "maybe"s
@@ -725,7 +830,8 @@ def image_search(data: bytes, limit: int = 40, describe: bool = False) -> dict[s
             # big library: quick first pass on the strongest points, then compare the shortlist in full
             # all of the screenshot's points (spread over every scale), against each drawing's points spread
             # the same way: much more reliable when the screenshot is bigger or smaller than the drawing
-            prescore = _knn_votes(q_des, c.quick_des, c.quick_owner, n)
+            q_quick = q_des[_spread(0, len(q_des), QUICK_QUERY)] if len(q_des) > QUICK_QUERY else q_des
+            prescore = _knn_votes(q_quick, c.quick_des, c.quick_owner, n)
             short = np.argsort(-prescore)[:SHORTLIST]
             short = short[prescore[short] > 0]
             short = np.union1d(short, np.argsort(hd)[:15])
@@ -821,7 +927,7 @@ def image_search(data: bytes, limit: int = 40, describe: bool = False) -> dict[s
 
 
 def item_detail(item_id: int) -> dict[str, Any] | None:
-    c = cache.get()
+    c = cache.get(wait=False)
     res = _hydrate([(item_id, 0.0, {})], c)
     if not res:
         return None
