@@ -579,3 +579,8 @@ dialog.ai-off-sheet { width: min(720px, 96vw); }
 .ai-off-cols ul { margin: 0; padding-left: 18px; font-size: 13px; line-height: 1.45; }
 .ai-off-cols li + li { margin-top: 6px; }
 .btn.danger-filled { background: var(--error); color: var(--surface, #fff); }
+
+/* "Files that contain …" above the search results */
+.names-wrap { margin-bottom: 6px; }
+.names-wrap .section-title { margin-top: 4px; }
+.names-wrap #names { margin-bottom: 10px; }

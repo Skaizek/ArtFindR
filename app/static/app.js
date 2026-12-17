@@ -198,7 +198,28 @@ new IntersectionObserver((es) => { if (es.some((e) => e.isIntersecting)) feedMor
 window.addEventListener("scroll", () => { if (feed && nearBottom()) feedMore(); }, { passive: true, capture: true });
 
 function resetView() { feedStop(); $("#similar").innerHTML = ""; $("#similarTitle").hidden = true; $("#similarTitle").textContent = "Drawings with similar content"; $("#queryImage").innerHTML = "";
-  $("#othersWrap").hidden = true; $("#others").innerHTML = ""; }
+  $("#othersWrap").hidden = true; $("#others").innerHTML = ""; $("#namesWrap").hidden = true; $("#names").innerHTML = ""; }
+
+// "Files that contain …": file names with the search text in them, above the results. Hidden or shown is remembered.
+function showNames(text, list, total) {
+  const wrap = $("#namesWrap");
+  if (!list?.length) { wrap.hidden = true; $("#names").innerHTML = ""; return; }
+  const g = $("#names"); g.innerHTML = "";
+  list.forEach((r) => g.appendChild(tile(r)));
+  const n = total > list.length ? `${list.length} of ${total.toLocaleString()}` : total.toLocaleString();
+  $("#namesTitle").innerHTML = `Files that contain “${esc(text)}” <span class="muted">${n} file${total === 1 ? "" : "s"}</span>`;
+  const apply = () => {
+    const hidden = localStorage.getItem("ds-names-hidden") === "1";
+    g.hidden = hidden;
+    $("#namesShow").textContent = hidden ? "Show" : "Hide";
+  };
+  $("#namesShow").onclick = () => {
+    localStorage.setItem("ds-names-hidden", g.hidden ? "0" : "1");
+    apply();
+  };
+  apply();
+  wrap.hidden = false;
+}
 
 // ---------------------------------------------------------------- sorting (Library and text search)
 // Library: date modified, newest first by default. Search: best match by default. Saved separately.
@@ -253,6 +274,7 @@ $("#searchForm").onsubmit = async (e) => {
     (offset, limit) => api("/api/search?" + new URLSearchParams({ q: text, rerank: !!opts.rerank, layered: !!opts.layered, offset, limit, sort: sortPrefs.search.sort, order: sortPrefs.search.order })),
     {
       onFirst: (d) => {
+        showNames(text, d.name_matches, d.name_matches_total);
         who = d.characters_detected[0];
         const chars = d.characters_detected.map((c) => `<span class="chip assist char">${ic("person")}${esc(c)}</span>`).join("");
         $("#queryInfo").innerHTML = `<span><b>${d.total.toLocaleString()}</b> result${d.total === 1 ? "" : "s"}</span>${chars}

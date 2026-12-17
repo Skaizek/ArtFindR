@@ -428,6 +428,29 @@ def _sorted(lifted: list, sort: str, order: str) -> list:
     return sorted(lifted, key=lambda t: (attrs.get(t[0], blank), t[0]), reverse=(order != "asc"))
 
 
+LAYERED_EXTS = ('.psd', '.psb', '.clip', '.lip', '.kra', '.ora', '.procreate', '.sai', '.sai2', '.xcf')
+NAME_MATCH_LIMIT = 200
+
+
+def name_matches(query: str, only_layered: bool, sort: str, order: str, c: "_Cache") -> tuple[list, int]:
+    """Files whose name contains the search text exactly as typed (any case), e.g. "06-02-24" or "06-02-24.png":
+    the "Files that contain …" section above the results. Word search splits such text into pieces."""
+    text = query.strip().lower()
+    if not text:
+        return [], 0
+    sql = """SELECT i.id FROM items i JOIN files f ON f.id=i.file_id
+             WHERE i.layer_name IS NULL AND instr(lower(f.stem || f.ext), ?) > 0"""
+    if only_layered:
+        sql += f" AND f.ext IN ({','.join('?' * len(LAYERED_EXTS))})"
+    ids = [r["id"] for r in db.q(sql, (text, *LAYERED_EXTS) if only_layered else (text,))]
+    if not ids:
+        return [], 0
+    found = [(i, 1.0, {"match": "name"}) for i in ids]
+    # best match makes no sense here: by name (A→Z), or in the order chosen for the results
+    found = _sorted(found, "name", "asc") if sort not in ("name", "modified", "created") else _sorted(found, sort, order)
+    return _hydrate(found[:NAME_MATCH_LIMIT], c), len(found)
+
+
 def text_search(query: str, limit: int = 60, rerank: bool = False,
                 only_layered: bool = False, offset: int = 0, sort: str = "relevance",
                 order: str = "desc") -> dict[str, Any]:
@@ -444,7 +467,9 @@ def text_search(query: str, limit: int = 60, rerank: bool = False,
             _recent_searches.pop(next(iter(_recent_searches)))
     page = lifted[offset:offset + limit]
     last = offset + limit >= len(lifted)
+    names, names_total = name_matches(query, only_layered, sort, order, c) if offset == 0 else ([], 0)
     return {
+        "name_matches": names, "name_matches_total": names_total,
         "query": query, "count": len(page), "total": len(lifted), "offset": offset, "has_more": not last,
         "results": _hydrate(page, c),
         "others": _hydrate(others_l, c) if last else [],     # the "maybe" section comes after the last page
@@ -509,7 +534,7 @@ def _rank_all(query: str, rerank: bool, only_layered: bool, c: "_Cache") -> tupl
                 ranks[r["id"]] = ranks.get(r["id"], 0.0) + 0.02
 
     layered_ids = {r["id"] for r in db.q(
-        "SELECT i.id FROM items i JOIN files f ON f.id=i.file_id WHERE f.ext IN ('.psd','.psb','.clip','.lip','.kra','.ora','.procreate','.sai','.sai2','.xcf')")}
+        f"SELECT i.id FROM items i JOIN files f ON f.id=i.file_id WHERE f.ext IN ({','.join('?' * len(LAYERED_EXTS))})", LAYERED_EXTS)}
     # equally good hits: the editable source (PSD...) comes before its JPG/PNG export
     ordered = sorted(ranks.items(), key=lambda t: (-round(t[1], 4), t[0] not in layered_ids))
     if only_layered:
