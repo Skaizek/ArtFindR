@@ -70,6 +70,9 @@ class Settings:
     max_layers_per_psd: int = _int("MAX_LAYERS_PER_PSD", 1000)
 
     auto_caption: bool = _bool("AUTO_CAPTION", False)  # default for the Settings page toggle
+    # AI features (Ollama) on/off: default for the switch in Settings → Ollama and AI. Off: picture search, file
+    # names, your tags and characters only; nothing is sent to Ollama and earlier AI results are kept
+    ai_features: bool = _bool("AI_FEATURES", True)
     rescan_minutes: int = _int("RESCAN_MINUTES", 30)
     index_workers: int = _int("INDEX_WORKERS", 0)
     ai_parallel: int = _int("AI_PARALLEL", 1)       # AI requests at the same time (default for the Settings page)

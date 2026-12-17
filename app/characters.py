@@ -897,7 +897,7 @@ def after_found(char_id: int, background_profile: bool = True) -> dict[str, Any]
             out["refs_added"] = fill_auto_refs(char_id)["added"]
         except Exception as e:  # noqa: BLE001
             log.info("automatic references failed: %s", e)
-    if prefs.get("auto_profile"):
+    if prefs.get("auto_profile") and ollama.enabled():
         if background_profile:
             threading.Thread(target=write_missing_profile, args=(char_id,), daemon=True).start()
         else:

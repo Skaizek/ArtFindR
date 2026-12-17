@@ -564,3 +564,18 @@ details.excl-sec > summary .n { margin-left: auto; font-family: inherit; font-si
 .lib-row.off .lib-meta { color: var(--error); }
 .lib-empty { font-size: 13.5px; color: var(--on-surface-v); padding: 10px 12px; border: 1px dashed var(--outline);
   border-radius: 10px; }
+
+/* AI features on/off (Settings → Ollama and AI) */
+body.ai-off .ai-only { display: none !important; }
+body:not(.ai-off) .ai-off-only { display: none !important; }
+dialog.ai-off-sheet { width: min(720px, 96vw); }
+.ai-off-sheet > p { font-size: 13.5px; margin: 8px 0 14px; }
+.ai-off-cols { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+@media (max-width: 640px) { .ai-off-cols { grid-template-columns: 1fr; } }
+.ai-off-cols > div { background: var(--s-low); border-radius: 14px; padding: 12px 14px; }
+.ai-off-h { display: flex; align-items: center; gap: 6px; font-weight: 600; margin-bottom: 4px; }
+.ai-off-h i { width: 18px; height: 18px; }
+.ai-off-h.lose { color: var(--error); } .ai-off-h.keep { color: var(--primary); }
+.ai-off-cols ul { margin: 0; padding-left: 18px; font-size: 13px; line-height: 1.45; }
+.ai-off-cols li + li { margin-top: 6px; }
+.btn.danger-filled { background: var(--error); color: var(--surface, #fff); }

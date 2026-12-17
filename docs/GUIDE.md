@@ -193,6 +193,21 @@ or run Ollama in Docker instead: `docker compose --profile ollama up -d`, set `O
 in `.env`, then `docker exec artfindr-ollama ollama pull qwen3.5:4b` (and the embedding model).
 Remove the `deploy:` block from that service if you have no NVIDIA GPU.
 
+### Using ArtFindR without AI
+Don't want local AI, or no graphics card for it? Turn off **Use local AI features** in Settings → Ollama and AI (the
+desktop app also asks on its first start, and Docker users can set `AI_FEATURES=false`). ArtFindR then sends nothing
+to Ollama, and you don't need to install it.
+
+| Still works | Needs AI |
+|---|---|
+| Picture search: a screenshot or crop finds the drawing, and the layer it's on | New AI descriptions, search by meaning |
+| Search by file name, folder and your own tags (and descriptions the AI already wrote) | Find more, Build everything, checking new drawings for your characters |
+| Previews of PSD, Clip Studio, SAI, GIMP and other layered files | Describe from images (character descriptions) |
+| Your characters and references: tag drawings with *Characters in this drawing*, answer ✓/✕ | AI double-check of results, "similar content" for picture search |
+
+Turning AI off deletes nothing: descriptions, found characters and picture likeness stay, and when you turn it on again
+it continues where it stopped.
+
 ## Teach it your OCs (important)
 
 A small model has never seen your characters, so add them on the **My characters** tab, or just type a name into
@@ -449,6 +464,7 @@ drawing details switch between the two at any time.
 | `ORB_FEATURES` | `400` | Feature points per drawing for picture search (more = more robust, slower) |
 | `MEMORY_CACHE_ITEMS` | `256` | How many previews to keep in RAM |
 | `OLLAMA_NUM_CTX` | `4096` | Context size for the vision model |
+| `AI_FEATURES` | `true` | `false` = use ArtFindR without AI: nothing is sent to Ollama. Picture search, file names, tags and characters still work (switch in Settings → Ollama and AI) |
 | `AUTO_CAPTION` | `false` | Default for *Describe new drawings automatically* (changeable on the Settings page) |
 
 ### Several art folders

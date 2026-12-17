@@ -11,6 +11,9 @@ from .db import db
 db.x("CREATE TABLE IF NOT EXISTS app_settings (key TEXT PRIMARY KEY, value TEXT NOT NULL)")
 
 DEFAULTS: dict[str, Any] = {
+    # local AI (Ollama) on/off. Off: no requests to Ollama at all; descriptions, tags and character answers the AI
+    # made earlier stay and are still searched; they are just not added to or redone
+    "ai_enabled": settings.ai_features,
     # describe new drawings with the AI as soon as they're indexed (off = only when you ask)
     "auto_describe": settings.auto_caption,
     # how many confirmed drawings are copied into a character's references automatically

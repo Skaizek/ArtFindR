@@ -96,6 +96,9 @@ The main environment variables (all optional; see the [guide](docs/GUIDE.md) for
 | `HOST_PATH_MAP_<NAME>` | | How paths are shown, e.g. `/drawings/art=D:\Art`, one per folder |
 | `VISION_MODEL`, `EMBED_MODEL`, `IMAGE_EMBED_MODEL` | see above | Models (also in Settings) |
 | `AI_PARALLEL` | `1` | AI requests at the same time (also in Settings) |
+| `AI_FEATURES` | `true` | `false` = no AI at all, no Ollama needed (also in Settings) |
+
+**No AI?** Turn off **Use local AI features** (Settings → Ollama and AI, or the desktop app's first-start screen). Nothing is sent to Ollama; picture search, file-name and tag search, previews and your own characters keep working, and anything the AI already made is kept for when you turn it back on.
 
 ## Supported files
 

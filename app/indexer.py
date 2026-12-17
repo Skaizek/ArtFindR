@@ -618,7 +618,7 @@ def caption_item(item_id: int) -> None:
 
 
 def embed_items(item_ids: list[int]) -> None:
-    if not settings.embed_model or not item_ids:
+    if not settings.embed_model or not item_ids or not ollama.enabled():
         return
     rows = db.q(
         f"SELECT id, caption, tags, user_tags, characters, user_characters FROM items WHERE id IN ({','.join('?'*len(item_ids))})",
@@ -655,6 +655,8 @@ def describing_enabled() -> bool:
     from . import batch, prefs
     if batch.running():          # "Build everything" describes drawings itself
         return False
+    if not ollama.enabled():
+        return False
     return state.describe_now or bool(prefs.get("auto_describe"))
 
 
@@ -664,6 +666,12 @@ def _ai_loop() -> None:
             # empty previews among drawings compared before this was checked (no AI needed)
             from . import looks
             if looks.enabled() and looks.backfill_blank():
+                continue
+            if not ollama.enabled():
+                # AI features off: nothing to do here (earlier AI results stay as they are)
+                state.ai_error = None
+                state.ai_wakeup.wait(timeout=30)
+                state.ai_wakeup.clear()
                 continue
             st = ollama.status()
             if not st.get("reachable") or not st.get("vision_model_ready"):
@@ -846,6 +854,7 @@ def stats() -> dict[str, Any]:
         "drawings_root": str(settings.drawings_root),
         "drawings_root_host": settings.to_host_path(str(settings.drawings_root)),
         "desktop": settings.desktop,
+        "ai_enabled": ollama.enabled(),
         "library": _library_view(),
     }
 

@@ -11,6 +11,7 @@
   @media (prefers-color-scheme: dark) { :root { --p: #a8c7fa; --on-p: #062e6f; --fg: #e3e3e3; --fg2: #c4c7c5; --bg: #131314;
     --card: #1e1f20; --soft: #282a2c; --line: #444746; --ok: #6dd58c; --bad: #f2b8b5; --tonal: #004a77; --on-tonal: #c2e7ff; } }
   * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
   html, body { margin: 0; background: var(--bg); color: var(--fg); font: 14px/1.5 "Segoe UI", system-ui, sans-serif; }
   .wrap { max-width: 760px; margin: 0 auto; padding: 36px 28px 110px; }
   .logo { display: flex; align-items: center; gap: 10px; font-size: 22px; }
@@ -46,6 +47,7 @@
   .models code.cmd { background: var(--soft); padding: 1px 6px; border-radius: 4px; user-select: all; }
   label.switch { display: flex; gap: 16px; align-items: flex-start; padding: 10px 0; cursor: pointer; }
   label.switch + label.switch { border-top: 1px solid var(--line); }
+  label.switch[hidden] + label.switch { border-top: 0; }
   label.switch .t { font-weight: 600; } label.switch .d { color: var(--fg2); font-size: 13px; }
   label.switch > div { flex: 1; }
   input[type=checkbox] { appearance: none; width: 44px; height: 26px; border-radius: 13px; background: var(--line); position: relative;
@@ -53,6 +55,17 @@
   input[type=checkbox]::after { content: ""; position: absolute; top: 3px; left: 3px; width: 20px; height: 20px; border-radius: 50%;
     background: #fff; transition: left .15s; }
   input[type=checkbox]:checked { background: var(--p); } input[type=checkbox]:checked::after { left: 21px; }
+  dialog { border: 0; border-radius: 24px; padding: 22px 24px 18px; background: var(--card); color: var(--fg);
+    width: min(680px, 94vw); box-shadow: 0 8px 30px rgba(0,0,0,.35); }
+  dialog::backdrop { background: rgba(0,0,0,.45); }
+  dialog h3 { margin: 0 0 6px; font-size: 20px; font-weight: 400; }
+  dialog p { margin: 0 0 14px; color: var(--fg2); font-size: 13px; }
+  .cols { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  .cols > div { background: var(--soft); border-radius: 14px; padding: 10px 14px; }
+  .cols b.h { display: block; margin-bottom: 4px; } .cols b.lose { color: var(--bad); } .cols b.keep { color: var(--p); }
+  .cols ul { margin: 0; padding-left: 18px; font-size: 13px; } .cols li + li { margin-top: 5px; }
+  .acts { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }
+  .danger { background: var(--bad); color: var(--card); font-weight: 600; }
   .bar { position: fixed; left: 0; right: 0; bottom: 0; background: var(--card); border-top: 1px solid var(--line); }
   .bar .in { max-width: 760px; margin: 0 auto; padding: 14px 28px; display: flex; justify-content: flex-end; gap: 10px; align-items: center; }
   .bar .note { margin-right: auto; color: var(--fg2); font-size: 13px; }
@@ -75,18 +88,24 @@
 
   <section>
     <h2><span class="n">2</span>AI with Ollama <span class="opt">optional</span></h2>
-    <p class="sub">Ollama describes your drawings so you can search them by words, and finds your characters.
-      Picture search and file-name search work without it. Get it free from ollama.com; it can also run on another PC.</p>
+    <label class="switch"><div><div class="t">Use local AI features</div>
+      <div class="d">Ollama describes your drawings so you can search them by words, and finds your characters.
+        Picture search and file-name search work without it. Get it free from ollama.com; it can also run on another PC.</div></div>
+      <input type="checkbox" id="ai" checked></label>
+    <div id="aiBox">
     <div class="row">
       <input type="text" id="ollama" spellcheck="false" aria-label="Ollama address">
       <button class="tonal" id="test">Check</button>
     </div>
     <div class="status" id="ostatus"></div>
+    </div>
+    <p class="sub" id="aiOffNote" hidden>AI features off: nothing is sent to Ollama. You can turn them on any time in
+      Settings → Ollama and AI.</p>
   </section>
 
   <section>
     <h2><span class="n">3</span>Options</h2>
-    <label class="switch"><div><div class="t">Describe new drawings with AI automatically</div>
+    <label class="switch" id="autoRow"><div><div class="t">Describe new drawings with AI automatically</div>
       <div class="d">Off: drawings are described only when you press <b>Describe all now</b> (Index page), so you decide
         when your graphics card works. Thousands of drawings take hours on a small GPU.</div></div>
       <input type="checkbox" id="auto"></label>
@@ -105,6 +124,26 @@
       <button class="tonal" id="cacheBtn">Change…</button></div>
   </section>
 </div>
+
+<dialog id="aiOff">
+  <h3>Use ArtFindR without AI?</h3>
+  <p>Nothing is sent to Ollama, and you don't need to install it. You can turn AI on later in Settings → Ollama and AI.</p>
+  <div class="cols">
+    <div><b class="h lose">✕ You won't have</b><ul>
+      <li><b>AI descriptions:</b> drawings are found by file name, folder, your tags and picture search</li>
+      <li><b>Search by meaning</b> (words describing what's in a drawing)</li>
+      <li><b>Finding your characters</b> in your drawings automatically</li>
+      <li><b>Describe from images</b> for characters, and the AI double-check of results</li>
+    </ul></div>
+    <div><b class="h keep">✓ You still have</b><ul>
+      <li><b>Picture search:</b> find a drawing, or the layer it's on, from a screenshot or crop</li>
+      <li><b>Searching</b> file names, folders and your own tags</li>
+      <li><b>Your characters</b> with references; tag drawings yourself with “Characters in this drawing”</li>
+      <li><b>Previews</b> of PSD, Clip Studio, SAI and other layered files</li>
+    </ul></div>
+  </div>
+  <div class="acts"><button class="text" id="aiKeep">Keep AI on</button><button class="danger" id="aiOffGo">Continue without AI</button></div>
+</dialog>
 
 <div class="bar"><div class="in">
   <span class="note" id="note"></span>
@@ -172,6 +211,17 @@ async function test() {
       ? `<li><span class="ok">✓</span> <code>${esc(m)}</code> · ${what}</li>`
       : `<li><span class="bad">missing</span> <code>${esc(m)}</code> · ${what} · run <code class="cmd">ollama pull ${esc(m)}</code></li>`).join("")}</ul>`;
 }
+function showAI(on) {
+  $("#ai").checked = on;
+  $("#aiBox").hidden = !on; $("#aiOffNote").hidden = on; $("#autoRow").hidden = !on;
+}
+$("#ai").onchange = (e) => {
+  if (e.target.checked) { showAI(true); test(); return; }
+  e.target.checked = true;                       // not yet: show what changes first
+  $("#aiOff").showModal();
+};
+$("#aiKeep").onclick = () => $("#aiOff").close();
+$("#aiOffGo").onclick = () => { $("#aiOff").close(); showAI(false); };
 $("#test").onclick = test;
 $("#ollama").addEventListener("keydown", (e) => { if (e.key === "Enter") test(); });
 
@@ -180,7 +230,7 @@ async function finish(withFolders) {
   $("#note").textContent = "Starting…";
   await A.finishSetup({
     folders: withFolders ? folders : [], cacheDir: cache, ollamaUrl: $("#ollama").value.trim(),
-    autoDescribe: $("#auto").checked, indexLayers: $("#layers").checked,
+    autoDescribe: $("#ai").checked && $("#auto").checked, indexLayers: $("#layers").checked, aiEnabled: $("#ai").checked,
   });
 }
 $("#go").onclick = () => finish(true);
@@ -188,7 +238,7 @@ $("#skip").onclick = () => finish(false);
 
 A.setupState().then((s) => {
   state = s; cache = s.cacheDir; $("#ollama").value = s.ollamaUrl;
-  drawFolders(); test();
+  drawFolders(); showAI(s.aiEnabled !== false); if (s.aiEnabled !== false) test();
 });
 </script>
 </body>

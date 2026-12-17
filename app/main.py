@@ -128,9 +128,17 @@ def rescan() -> dict:
     return {"ok": True}
 
 
+def _need_ai() -> None:
+    """Endpoints that start AI work: a clear answer when AI features are off."""
+    if not ollama.enabled():
+        raise HTTPException(409, ollama.OFF_MESSAGE)
+
+
 @app.post("/api/ai/{action}")
 def ai_control(action: str) -> dict:
     st = indexer.state
+    if action not in ("stop", "pause"):
+        _need_ai()
     if action in ("describe-all", "resume"):       # describe every drawing that has no AI description yet
         st.describe_now = True
     elif action in ("stop", "pause"):
@@ -167,6 +175,7 @@ def build_status(mode: str = "normal", n: int = 300) -> dict:
 
 @app.post("/api/build")
 def build_start(body: BuildRequest) -> dict:
+    _need_ai()
     if body.mode not in batch.MODES:
         raise HTTPException(400, "unknown mode")
     try:
@@ -195,6 +204,8 @@ def set_settings(values: dict) -> dict:
         # re-read layered files; their whole-file entries (descriptions, tags) are kept
         db.x("UPDATE files SET status='pending' WHERE ext IN ('.psd','.psb','.sai','.sai2','.clip','.xcf')")
         indexer.state.scan_requested.set()
+    if "ai_enabled" in values:
+        ollama.forget()
     indexer.state.ai_wakeup.set()
     changed = {k: (old.get(k), v) for k, v in out.items() if old.get(k) != v}
 
@@ -215,6 +226,7 @@ def text_search(q: str, limit: int = 50, offset: int = 0, rerank: bool = False, 
         raise HTTPException(400, "empty query")
     import time as _t
     t0 = _t.time()
+    rerank = rerank and ollama.enabled()          # the AI double-check needs Ollama
     res = search.text_search(q, limit=max(1, min(limit, 200)), rerank=rerank, only_layered=layered,
                              offset=max(0, offset), sort=sort, order=order)
     if not offset:   # infinite scroll asks for more pages; log the search once
@@ -235,7 +247,7 @@ async def image_search(file: UploadFile = File(...), describe: bool = Form(False
     import time as _t
     t0 = _t.time()
     try:
-        res = await run_in_threadpool(search.image_search, data, 40, describe)
+        res = await run_in_threadpool(search.image_search, data, 40, describe and ollama.enabled())
     except OSError as e:
         log.warning("picture search: cannot read the pasted image (%s)", e)
         raise HTTPException(400, f"cannot read image: {e}")
@@ -469,8 +481,8 @@ def edit_tags(item_id: int, body: TagEdit) -> dict:
             created.append(name)
         cid = characters.ensure(name)
         characters.user_verdict(item_id, characters.get(cid)["name"], True)
-    indexer.embed_items([item_id])
     indexer.state.bump()
+    characters.later(indexer.embed_items, [item_id])     # Ollama may be busy: don't make the page wait
     return {"ok": True, "created_characters": created}
 
 
@@ -503,6 +515,7 @@ def remove_reference(item_id: int, body: RefRequest) -> dict:
 
 @app.post("/api/item/{item_id}/recaption")
 def recaption(item_id: int) -> dict:
+    _need_ai()
     try:
         indexer.caption_item(item_id)
     except ollama.OllamaError as e:
@@ -597,6 +610,7 @@ class ScanRequest(BaseModel):
 @app.post("/api/characters/{char_id}/scan")
 def scan_character(char_id: int, body: ScanRequest | None = None) -> dict:
     """Check the most likely drawings against the reference images (side by side) and tag matches."""
+    _need_ai()
     try:
         return characters.start_scan(char_id, max(10, min((body.limit if body else 150), 2000)))
     except ValueError as e:
@@ -652,6 +666,7 @@ class ProfileRequest(BaseModel):
 @app.post("/api/characters/{char_id}/profile")
 def build_profile(char_id: int, body: ProfileRequest | None = None) -> dict:
     """AI looks at the reference images and suggests a description (not saved automatically)."""
+    _need_ai()
     try:
         return characters.build_profile(char_id, body.notes if body else "")
     except KeyError:

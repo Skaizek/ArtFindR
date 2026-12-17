@@ -95,6 +95,7 @@ Everything is optional. Values marked ⚙ can also be changed on the **Settings 
 | `INDEX_WORKERS` ⚙ | `0` | Files read at the same time. `0` = automatic (CPU cores − 1, at most 4); each needs up to ~1 GB RAM for big files |
 | `HOST_PATH_MAP_<NAME>` | *(empty)* | How paths are shown, one variable per folder, e.g. `HOST_PATH_MAP_ART=/drawings/art=C:\Art`. Or all in one `HOST_PATH_MAP`, separated by `;` |
 | `INDEX_PSD_LAYERS` | `true` | Default for *Index layers* (PSD, SAI, SAI 2, Clip Studio, GIMP) |
+| `AI_FEATURES` | `true` | `false` = use ArtFindR without AI: nothing is sent to Ollama (switch in Settings → Ollama and AI) |
 | `AUTO_CAPTION` | `false` | Default for *Describe new drawings automatically* |
 | `BIG_FILE_MB` | `400` | Files at least this big are read alone, with all the memory |
 | `OLLAMA_NUM_CTX` | `4096` | Context size for the AI models |

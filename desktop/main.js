@@ -338,16 +338,18 @@ ipcMain.handle("test-ollama", (_e, url) => new Promise((resolve) => {
   req.on("timeout", () => { req.destroy(); resolve({ ok: false, error: "No answer (wrong address, or a firewall)" }); });
 }));
 ipcMain.handle("setup-finish", async (_e, choice) => {
-  // choice: { folders: [], cacheDir, ollamaUrl, autoDescribe, indexLayers }
+  // choice: { folders: [], cacheDir, ollamaUrl, autoDescribe, indexLayers, aiEnabled }
   const c = choice || {};
   const patch = { setupDone: true };
   if (c.cacheDir && path.resolve(c.cacheDir) !== path.resolve(path.join(DATA_DIR, "cache"))) patch.cacheDir = c.cacheDir;
   writeConfig(patch);
-  log(`setup: ${(c.folders || []).length} folder(s), cache ${cacheDir()}, Ollama ${c.ollamaUrl || "default"}`);
+  log(`setup: ${(c.folders || []).length} folder(s), cache ${cacheDir()}, ${c.aiEnabled === false ? "AI features off" : `Ollama ${c.ollamaUrl || "default"}`}`);
   splash("Starting…");
+  // AI off from the very first second (the choice is saved below, once the server answers)
+  process.env.AI_FEATURES = c.aiEnabled === false ? "false" : "true";
   if (!(await startServer())) return;
   try {
-    const prefs = { auto_describe: !!c.autoDescribe, index_layers: c.indexLayers !== false };
+    const prefs = { auto_describe: !!c.autoDescribe, index_layers: c.indexLayers !== false, ai_enabled: c.aiEnabled !== false };
     if (c.ollamaUrl && c.ollamaUrl.replace(/\/+$/, "") !== DEFAULT_OLLAMA) prefs.ollama_url = c.ollamaUrl;
     await post("/api/settings", prefs);
     if (c.folders && c.folders.length) await post("/api/library/add", { paths: c.folders });

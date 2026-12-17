@@ -30,6 +30,7 @@ services:
       # OLLAMA_KEEP_ALIVE: 10m                 # how long Ollama keeps the model loaded
       # OLLAMA_NUM_CTX: "4096"                 # context size for the vision model
       # INDEX_PSD_LAYERS: "true"               # default for "Index layers" in Settings
+      # AI_FEATURES: "false"                   # use ArtFindR without AI (no Ollama needed)
       # AUTO_CAPTION: "false"                  # default for "Describe drawings automatically" in Settings
       # INDEX_WORKERS: "0"                    # files read at the same time (0 = automatic: cores - 1, max 4)
       # BIG_FILE_MB: "400"                    # files this big are read alone, with all the memory

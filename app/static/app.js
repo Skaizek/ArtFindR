@@ -66,6 +66,15 @@ function snack(msg, action, fn) {
   s.classList.remove("show"); void s.offsetWidth; s.classList.add("show");
   clearTimeout(snack._t); snack._t = setTimeout(() => s.classList.remove("show"), action ? 8000 : 2600);
 }
+// ---------------------------------------------------------------- AI features on/off
+let aiOn = localStorage.getItem("ds-ai-off") !== "1";
+function applyAI(on) {
+  aiOn = !!on;
+  document.body.classList.toggle("ai-off", !aiOn);
+  try { aiOn ? localStorage.removeItem("ds-ai-off") : localStorage.setItem("ds-ai-off", "1"); } catch {}
+  if ($("#setAI")) $("#setAI").checked = aiOn;
+}
+applyAI(aiOn);
 function lightbox(src) { $("#lbImg").src = src; $("#lightbox").showModal(); }
 async function copy(text, msg = "Path copied to clipboard") {
   // The clipboard API only works on https:// or localhost; ArtFindR usually runs on plain http:// in the home
@@ -462,7 +471,7 @@ async function openDetail(id, hit) {
       ${pathItem(d.folder, "", "Folder", "folder")}
       <div class="row wrap" style="margin-top:8px">
         <a class="btn tonal" href="/api/original/${d.item_id}">${ic("download")}Download original</a>
-        <button class="btn outlined" id="dRecap">${ic("sparkle")}${d.captioned ? "Describe again" : "Describe now"}</button>
+        <button class="btn outlined ai-only" id="dRecap">${ic("sparkle")}${d.captioned ? "Describe again" : "Describe now"}</button>
         <button class="btn outlined" id="dUseRef">${ic("addPhoto")}Use as reference…</button>
       </div>
     </div>
@@ -712,14 +721,14 @@ async function loadCharacters() {
       ${scanBox(c)}
       <div class="row">
         ${c.refs.length ? (c.scan?.state === "running" ? `<button class="btn text" data-act="stop">${ic("pause")}Stop</button>`
-          : `<button class="btn tonal sm" data-act="scan" title="The AI compares the most likely drawings side by side with the first reference image and tags matches">${ic("sparkle")}Find more</button>`) : ""}
+          : `<button class="btn tonal sm ai-only" data-act="scan" title="The AI compares the most likely drawings side by side with the first reference image and tags matches">${ic("sparkle")}Find more</button>`) : ""}
         <button class="btn text sm" data-act="find" title="Search for ${esc(c.name)}">${ic("search")}Show</button>
         <span class="spacer"></span>
         <button class="icon-btn" data-act="edit" title="Edit">${ic("edit")}</button>
         <button class="icon-btn" data-act="del" title="Delete">${ic("delete")}</button>
       </div>
       ${(c.checks?.ai_no || c.checks?.ai_yes) && c.scan?.state !== "running" ? `<div class="row2">
-        ${c.checks?.ai_no ? `<button class="btn text sm" data-act="reset" title="Forget the AI's “no” answers, so those drawings can be checked again by Find more or Build everything. The AI's yes answers and all of yours are kept. Doesn't start anything.">${ic("refresh")}Check again</button>` : ""}
+        ${c.checks?.ai_no ? `<button class="btn text sm ai-only" data-act="reset" title="Forget the AI's “no” answers, so those drawings can be checked again by Find more or Build everything. The AI's yes answers and all of yours are kept. Doesn't start anything.">${ic("refresh")}Check again</button>` : ""}
         ${c.checks?.ai_yes ? `<button class="btn text sm" data-act="forget" title="Take back everything the AI decided was ${esc(c.name)}: its yes answers, the tags it added and automatic references from those drawings. Your own ✓/✕, tags and references stay.">${ic("delete")}Forget AI finds</button>` : ""}
       </div>` : ""}`;
     el.querySelectorAll("img[data-full]").forEach((im) => (im.onclick = () => lightbox(im.dataset.full)));
@@ -760,7 +769,7 @@ charForm.onsubmit = async (e) => {
   try {
     await saveChar(false);
     const { name, id } = editing; const hasRefs = formRefs.length > 0; closeCharDialog(); loadCharacters();
-    if (hasRefs) snack(`${name} saved. Look for ${name} in your drawings?`, "Find more",
+    if (hasRefs && aiOn) snack(`${name} saved. Look for ${name} in your drawings?`, "Find more",
       () => api(`/api/characters/${id}/scan`, { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" }).then(loadCharacters).catch((e) => snack(e.message)));
     else snack(`${name} saved`);
   } catch (err) { snack(err.message); }
@@ -802,6 +811,7 @@ async function loadStatus() {
   const working = i.scanning || i.indexing_file || i.captioning_file || i.auto_checks;
   const short = (p) => esc((p || "").split("/").pop());
 
+  if (typeof i.ai_enabled === "boolean" && i.ai_enabled !== aiOn) applyAI(i.ai_enabled);
   // banner for problems that need the user
   let banner = "";
   if (i.desktop && !i.library.length) banner = `<div class="banner info">${ic("folderAdd")}<div class="grow"><b>Welcome to ArtFindR.</b>
@@ -809,10 +819,11 @@ async function loadStatus() {
       <button class="btn filled" onclick="showTab('settings');$('#libAdd').click()">Add folders</button></div>`;
   else if (i.desktop && i.library.some((f) => !f.online)) banner = `<div class="banner">${ic("warning")}<div><b>Not reachable:</b>
       ${i.library.filter((f) => !f.online).map((f) => `<code>${esc(f.host)}</code>`).join(", ")}. Its drawings stay searchable and are checked again when it's back.</div></div>`;
+  else if (o.disabled) banner = "";                      // AI features off: nothing to warn about
   else if (!o.reachable) banner = `<div class="banner">${ic("warning")}<div><b>Can't reach Ollama</b> at <code>${esc(o.url)}</code>. Picture and file-name search still work. AI descriptions continue when Ollama is back.</div></div>`;
   else if (!o.vision_model_ready) banner = `<div class="banner">${ic("warning")}<div><b>Model missing.</b> On the Ollama computer run <code>ollama pull ${esc(o.vision_model)}</code></div></div>`;
   else if (i.ai_error && !/cannot reach ollama/i.test(i.ai_error)) banner = `<div class="banner error">${ic("warning")}<div>${esc(i.ai_error)}</div></div>`;
-  if (!banner && !i.auto_describe && !i.describe_now && i.describe_pending > 0 && !localStorage.getItem("ds-hide-describe")) {
+  if (!banner && !o.disabled && !i.auto_describe && !i.describe_now && i.describe_pending > 0 && !localStorage.getItem("ds-hide-describe")) {
     banner = `<div class="banner info">${ic("info")}<div class="grow"><b>${i.describe_pending} drawing${i.describe_pending > 1 ? "s have" : " has"} no AI description yet.</b>
       Text search only uses their file and folder names until they're described.</div>
       <button class="btn filled" onclick="act('/api/ai/describe-all','Describing drawings…')">Describe now</button>
@@ -866,11 +877,11 @@ async function loadStatus() {
     $("#statusDetail").innerHTML = `<dl class="kv">
       ${i.desktop ? `<dt>Drawings folders</dt><dd>${i.library.length ? i.library.map((f) => `<code>${esc(f.host)}</code>${f.online ? "" : ` <span class="bad">not reachable</span>`}`).join("<br>") : `none yet · <a href="#" onclick="showTab('settings');return false">Settings → Library → Add folders</a>`} · read-only</dd>`
         : `<dt>Drawings folder</dt><dd><code>${esc(i.drawings_root_host)}</code> · read-only</dd>`}
-      <dt>Ollama</dt><dd>${o.reachable ? `<span class="ok">Connected</span>` : `<span class="bad">Not reachable</span>`} · <code>${esc(o.url)}</code></dd>
+      ${o.disabled ? `<dt>AI features</dt><dd>Off · <a href="#" onclick="showTab('settings');return false">Settings → Ollama and AI</a>. Picture search, file names, tags and characters work; earlier AI results are kept.</dd>` : `<dt>Ollama</dt><dd>${o.reachable ? `<span class="ok">Connected</span>` : `<span class="bad">Not reachable</span>`} · <code>${esc(o.url)}</code></dd>
       <dt>Vision model</dt><dd><code>${esc(s.config.vision_model)}</code> ${o.vision_model_ready ? `<span class="ok">ready</span>` : `<span class="bad">missing</span>`}</dd>
       <dt>Embedding model</dt><dd><code>${esc(s.config.embed_model || "off")}</code> ${o.embed_model_ready ? `<span class="ok">ready</span>` : `<span class="bad">missing — keyword search only</span>`}</dd>
       <dt>Check model</dt><dd><code>${esc(o.check_model || s.config.vision_model)}</code> ${o.check_model_ready ? `<span class="ok">ready</span>` : `<span class="bad">missing — run on the Ollama computer: ollama pull ${esc(o.check_model || "")}</span>`} · character checks</dd>
-      <dt>Picture model</dt><dd>${lk.model ? `<code>${esc(lk.model)}</code> ${o.image_embed_model_ready && !lk.error ? `<span class="ok">ready</span>` : `<span class="bad">${esc(lk.error || "missing — run: ollama pull " + lk.model)}</span>`} · finds characters` : "off (characters are ranked by colours and descriptions)"}</dd>
+      <dt>Picture model</dt><dd>${lk.model ? `<code>${esc(lk.model)}</code> ${o.image_embed_model_ready && !lk.error ? `<span class="ok">ready</span>` : `<span class="bad">${esc(lk.error || "missing — run: ollama pull " + lk.model)}</span>`} · finds characters` : "off (characters are ranked by colours and descriptions)"}</dd>`}
       <dt>Last scan</dt><dd>${i.last_scan ? new Date(i.last_scan * 1000).toLocaleTimeString() + ` · took ${i.last_scan_seconds}s` : "—"} · every ${s.config.rescan_minutes} min</dd>
       <dt>Layers</dt><dd>${s.config.index_psd_layers ? `${(i.layers || 0).toLocaleString()} layers of PSD/SAI/SAI 2/Clip Studio/GIMP files indexed for picture search` : "not indexed (Settings)"}</dd>
       <dt>Now</dt><dd>${window.__build?.state === "running" ? "Build everything is running (see above)" : i.scanning ? "Scanning folders" : i.indexing_file ? "Reading " + short(i.indexing_file) : i.captioning_file ? "AI describing " + short(i.captioning_file) : i.auto_checks ? `Checking new drawings for characters · ${i.auto_checks.left.toLocaleString()} left` : i.describe_pending && !i.auto_describe ? `Waiting: ${i.describe_pending} drawings without AI description (manual mode)` : "Idle"}</dd>
@@ -934,8 +945,23 @@ async function loadBuild() {
   };
 }
 
+$("#setAI").onchange = async (e) => {
+  if (!e.target.checked) {                 // turning off: show what changes first
+    e.target.checked = true;
+    $("#aiOffDlg").showModal();
+    return;
+  }
+  if (await saveSetting({ ai_enabled: true }, "AI features on: describing and character finding continue where they stopped")) applyAI(true);
+  else e.target.checked = false;
+};
+$("#aiOffCancel").onclick = () => $("#aiOffDlg").close();
+$("#aiOffGo").onclick = async () => {
+  $("#aiOffDlg").close();
+  if (await saveSetting({ ai_enabled: false }, "AI features off. Everything the AI made so far is kept")) applyAI(false);
+};
 async function loadSettings() {
   const s = await api("/api/settings");
+  applyAI(s.ai_enabled !== false);
   $("#setAuto").checked = !!s.auto_describe; $("#setRefs").value = s.auto_ref_limit; $("#setParallel").value = s.ai_parallel;
   $("#setFill").checked = !!s.auto_fill_refs; $("#setProfile").checked = !!s.auto_profile; $("#setSkip").value = s.likeness_skip;
   $("#setFound").value = s.found_probability;
@@ -959,8 +985,8 @@ async function loadSettings() {
   $("#setLayers").checked = !!s.index_layers;
 }
 async function saveSetting(values, msg) {
-  try { await api("/api/settings", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(values) }); snack(msg); loadStatus(); }
-  catch (e) { snack(e.message); }
+  try { await api("/api/settings", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(values) }); snack(msg); loadStatus(); return true; }
+  catch (e) { snack(e.message); return false; }
 }
 $("#setAuto").onchange = (e) => saveSetting({ auto_describe: e.target.checked }, e.target.checked ? "New drawings will be described automatically" : "AI descriptions are now manual");
 $("#setLayers").onchange = (e) => saveSetting({ index_layers: e.target.checked }, e.target.checked ? "Layers will be indexed: PSD and SAI files are being re-read" : "Layers removed from the index: PSD and SAI files are being re-read");

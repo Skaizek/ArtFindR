@@ -24,7 +24,34 @@ class OllamaError(RuntimeError):
     pass
 
 
+class AIOff(OllamaError):
+    """AI features are turned off: nothing was sent to Ollama."""
+
+
+OFF_MESSAGE = "AI features are turned off (Settings → Ollama and AI)"
+_on_cache = [True, 0.0]
+
+
+def enabled() -> bool:
+    """AI features on (Settings → Ollama and AI)? Re-read every couple of seconds; forget() after a change."""
+    now = time.time()
+    if now - _on_cache[1] > 2:
+        try:
+            from . import prefs
+            _on_cache[0] = bool(prefs.get("ai_enabled"))
+        except Exception:  # noqa: BLE001
+            _on_cache[0] = bool(settings.ai_features)
+        _on_cache[1] = now
+    return _on_cache[0]
+
+
+def forget() -> None:
+    _on_cache[1] = 0.0
+
+
 def _post(path: str, payload: dict[str, Any], timeout: int | None = None) -> dict[str, Any]:
+    if not enabled():
+        raise AIOff(OFF_MESSAGE)
     req = urllib.request.Request(
         settings.ollama_url + path,
         data=json.dumps(payload).encode(),
@@ -42,6 +69,8 @@ def _post(path: str, payload: dict[str, Any], timeout: int | None = None) -> dic
 
 
 def _get(path: str, timeout: int = 5) -> dict[str, Any]:
+    if not enabled():
+        raise AIOff(OFF_MESSAGE)
     try:
         with urllib.request.urlopen(settings.ollama_url + path, timeout=timeout) as r:
             return json.loads(r.read().decode())
@@ -50,6 +79,12 @@ def _get(path: str, timeout: int = 5) -> dict[str, Any]:
 
 
 def status() -> dict[str, Any]:
+    if not enabled():
+        return {"disabled": True, "reachable": False, "error": OFF_MESSAGE, "url": settings.ollama_url, "models": [],
+                "vision_model": settings.vision_model, "vision_model_ready": False,
+                "embed_model": settings.embed_model, "embed_model_ready": False,
+                "check_model": check_model(), "check_model_ready": False,
+                "image_embed_model": settings.image_embed_model, "image_embed_model_ready": False}
     try:
         tags = _get("/api/tags")
     except OllamaError as e:

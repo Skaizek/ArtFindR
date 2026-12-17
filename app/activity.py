@@ -122,7 +122,9 @@ class _Watcher:
         i = indexer.stats()
 
         # Ollama
-        if not st.get("reachable"):
+        if st.get("disabled"):
+            conn = "off"
+        elif not st.get("reachable"):
             conn = "unreachable"
         elif not st.get("vision_model_ready"):
             conn = "vision model missing"
@@ -130,7 +132,10 @@ class _Watcher:
             conn = "ok"
         first = "ollama" not in self.prev
         if self._changed("ollama", conn) or first:
-            if conn == "ok":
+            if conn == "off":
+                log.info("AI features are off (Settings → Ollama and AI): picture search, file names, tags and "
+                         "characters work; earlier AI descriptions and answers are kept and still searched")
+            elif conn == "ok":
                 log.info("Ollama connected at %s (vision model %s ready)", st.get("url"), st.get("vision_model"))
             elif conn == "unreachable":
                 log.warning("Ollama is not reachable at %s — AI work waits until it is back", st.get("url"))
@@ -232,6 +237,6 @@ def start() -> None:
     log.info("ArtFindR %s starting · drawings: %s (read-only) · cache: %s · Ollama: %s · vision model: %s · "
              "text embeddings: %s · picture model: %s · AI requests at once: %d",
              os.getenv("APP_VERSION", "dev"), folders, settings.cache_dir,
-             settings.ollama_url, settings.vision_model, settings.embed_model or "off",
+             settings.ollama_url if ollama.enabled() else "AI features off", settings.vision_model, settings.embed_model or "off",
              settings.image_embed_model or "off", ollama.parallel())
     threading.Thread(target=_loop, name="activity", daemon=True).start()
