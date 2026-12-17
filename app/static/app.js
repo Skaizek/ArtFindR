@@ -127,6 +127,20 @@ $$("#filterChips .chip").forEach((c) => {
 });
 
 // ---------------------------------------------------------------- results
+// While a drawing's picture is on its way: a soft shimmer with a twinkling sparkle, then the picture fades in
+const SPARK = `<div class="spark">${ic("sparkle")}</div>`;
+function skeletons(n = 12) {
+  return Array.from({ length: n }, () => `<div class="tile skel" aria-hidden="true"><div class="im loading">${SPARK}</div>
+    <div class="meta"><div class="bar"></div><div class="bar short"></div></div></div>`).join("");
+}
+function watchPicture(el) {
+  const im = el.querySelector(".im"), img = im?.querySelector("img");
+  if (!img) return;
+  const done = () => im.classList.remove("loading");
+  if (img.complete && img.naturalWidth) return done();
+  img.addEventListener("load", done, { once: true });
+  img.addEventListener("error", () => { im.classList.remove("loading"); im.classList.add("broken"); }, { once: true });
+}
 function tile(r) {
   const layered = LAYERED.includes(r.ext);
   const badges = [`<span class="badge ${layered ? "src" : ""}">${esc(r.ext.slice(1))}</span>`];
@@ -142,13 +156,14 @@ function tile(r) {
   const el = document.createElement("div");
   el.className = "tile"; el.tabIndex = 0;
   el.innerHTML = `
-    <div class="im"><img loading="lazy" src="${r.thumb}" alt=""><div class="badges">${badges.join("")}</div></div>
+    <div class="im loading">${SPARK}<img loading="lazy" src="${r.thumb}" alt=""><div class="badges">${badges.join("")}</div></div>
     <div class="meta">
       <div class="name" title="${esc(r.name)}">${esc(r.name)}${r.layer_name ? ` › ${esc(r.layer_name)}` : ""}</div>
       <div class="sub" title="${esc(r.folder)}">&lrm;${esc(r.folder)}</div>${inLayer || rel}
     </div>`;
   el.onclick = () => openDetail(r.item_id, r);
   el.onkeydown = (e) => { if (e.key === "Enter") openDetail(r.item_id, r); };
+  watchPicture(el);
   return el;
 }
 function render(list, target, emptyMsg) {
@@ -165,7 +180,7 @@ const PAGE = 50;
 let feed = null;
 function feedStart(fetchPage, { empty, onFirst, onEnd } = {}) {
   feed = { fetchPage, offset: 0, done: false, busy: false, empty, onFirst, onEnd };
-  $("#results").innerHTML = "";
+  $("#results").innerHTML = skeletons();          // placeholders right away, while the server looks
   return feedMore(feed);
 }
 function feedStop() { feed = null; $("#moreSpin").hidden = true; }
@@ -178,6 +193,7 @@ async function feedMore(f = feed) {
     const d = await f.fetchPage(f.offset, PAGE);
     if (f !== feed) return;
     if (f.offset === 0) {
+      $("#results").innerHTML = "";               // the placeholders go
       f.onFirst?.(d);
       if (!d.results.length) render([], "#results", f.empty);
     }
@@ -187,7 +203,8 @@ async function feedMore(f = feed) {
     f.done = !d.has_more || !d.results.length;
     if (f.done) f.onEnd?.(d);
   } catch (err) {
-    if (f === feed) { $("#queryInfo").innerHTML = `<span class="bad">${esc(err.message)}</span>`; f.done = true; }
+    if (f === feed) { $("#queryInfo").innerHTML = `<span class="bad">${esc(err.message)}</span>`; f.done = true;
+      if (!f.offset) $("#results").innerHTML = ""; }
   } finally {
     f.busy = false;
     $("#moreSpin").hidden = true;
@@ -347,7 +364,7 @@ function renderMaybe(list, who, where = "#similar") {
 // ---------------------------------------------------------------- image search
 async function imageSearch(file) {
   if (!file || !file.type.startsWith("image/")) return;
-  showTab("search"); resetView(); $("#results").innerHTML = ""; showSort(null);
+  showTab("search"); resetView(); $("#results").innerHTML = skeletons(); showSort(null);
   $("#queryImage").innerHTML = `<img src="${URL.createObjectURL(file)}" alt="Your image">`;
   $("#queryInfo").innerHTML = `<span class="spinner"></span> Looking for this drawing in your files…`;
   const fd = new FormData();
@@ -363,7 +380,7 @@ async function imageSearch(file) {
     $("#queryInfo").innerHTML = info;
     render(d.results, "#results", ["Not found", "This drawing doesn't seem to be in your folders yet — or it is still being indexed."]);
     if (d.similar_content?.length) { $("#similarTitle").hidden = false; render(d.similar_content, "#similar"); }
-  } catch (err) { $("#queryInfo").innerHTML = `<span class="bad">${esc(err.message)}</span>`; }
+  } catch (err) { $("#queryInfo").innerHTML = `<span class="bad">${esc(err.message)}</span>`; $("#results").innerHTML = ""; }
   finally { loading(false); }
 }
 $("#imgInput").onchange = (e) => { imageSearch(e.target.files[0]); e.target.value = ""; };
