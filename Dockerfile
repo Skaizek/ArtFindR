@@ -72,7 +72,7 @@ COPY --from=sai-tools /out/xcf-layers /opt/xcf/xcf-layers
 ENV XCF_TOOL=/opt/xcf/xcf-layers
 ENV CLIP_TOOL=/opt/clip/clip_to_psd.py
 
-# version shown in the app (bottom of the side menu); set with  --build-arg APP_VERSION=0.6.5
+# version shown in the app (bottom of the side menu); set with  --build-arg APP_VERSION=0.7.0
 ARG APP_VERSION=dev
 ENV APP_VERSION=$APP_VERSION
 LABEL org.opencontainers.image.version=$APP_VERSION

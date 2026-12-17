@@ -1,7 +1,7 @@
 {
   "name": "artfindr-desktop",
   "productName": "ArtFindR",
-  "version": "0.6.5",
+  "version": "0.7.0",
   "description": "Search your own drawings (PSD, SAI, Clip Studio, Krita…) by words or by picture, on your computer.",
   "main": "main.js",
   "private": true,
