@@ -32,6 +32,23 @@ OFF_MESSAGE = "AI features are turned off (Settings → Ollama and AI)"
 _on_cache = [True, 0.0]
 
 
+def keep_alive() -> Any:
+    """How long Ollama keeps a model loaded. OLLAMA_KEEP_ALIVE is also Ollama's own setting, so on a PC where Ollama
+    runs it is often "-1" (forever) or "300": Ollama reads those as numbers, but in a request it only takes a
+    number or a text with a unit ("10m"), so plain numbers are sent as numbers (seconds; negative = forever)."""
+    v = str(settings.ollama_keep_alive or "").strip()
+    if not v:
+        return "10m"
+    try:
+        return int(v)
+    except ValueError:
+        pass
+    try:
+        return float(v)
+    except ValueError:
+        return v
+
+
 def enabled() -> bool:
     """AI features on (Settings → Ollama and AI)? Re-read every couple of seconds; forget() after a change."""
     now = time.time()
@@ -220,7 +237,7 @@ def _chat(prompt: str, images: list[bytes] | None = None, schema: dict | None = 
             "messages": [msg],
             "stream": False,
             "think": False,  # qwen3.5 thinks by default; we want fast, short answers
-            "keep_alive": settings.ollama_keep_alive,
+            "keep_alive": keep_alive(),
             "options": {
                 "temperature": temperature,
                 "num_ctx": settings.ollama_num_ctx,
@@ -508,7 +525,7 @@ FEATURES_SCHEMA = {"type": "object", "properties": {"features": {"type": "string
 def _chat_raw(prompt: str, images: list[bytes], schema: dict, num_predict: int, model: str) -> dict[str, Any]:
     """One chat request that also asks for token probabilities (Ollama 0.12.11+; older ones just ignore it)."""
     payload: dict[str, Any] = {
-        "model": model, "stream": False, "think": False, "keep_alive": settings.ollama_keep_alive,
+        "model": model, "stream": False, "think": False, "keep_alive": keep_alive(),
         "messages": [{"role": "user", "content": prompt, "images": [base64.b64encode(b).decode() for b in images]}],
         "format": schema, "logprobs": True, "top_logprobs": 10,
         "options": {"temperature": 0.0, "num_ctx": settings.ollama_num_ctx, "num_predict": num_predict},
@@ -630,7 +647,7 @@ def embed_images(jpegs: list[bytes]) -> np.ndarray:
         raise OllamaError("no IMAGE_EMBED_MODEL set")
     payload: dict[str, Any] = {"model": settings.image_embed_model,
                                "input": [{"image": base64.b64encode(j).decode()} for j in jpegs],
-                               "keep_alive": settings.ollama_keep_alive}
+                               "keep_alive": keep_alive()}
     with _vision_lock:
         out = _post("/api/embed", payload, timeout=300)
     vecs = np.asarray(out.get("embeddings") or [], dtype=np.float32)
@@ -646,7 +663,7 @@ def embed(texts: list[str]) -> np.ndarray | None:
     if not settings.embed_model or not texts:
         return None
     payload: dict[str, Any] = {"model": settings.embed_model, "input": texts,
-                               "keep_alive": settings.ollama_keep_alive}
+                               "keep_alive": keep_alive()}
     if settings.embed_on_cpu:
         payload["options"] = {"num_gpu": 0}
     out = _post("/api/embed", payload, timeout=120)
