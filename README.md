@@ -4,10 +4,11 @@
 ArtFindR shows which file the drawing lives in, down to the **layer** of a .psd, .sai, .sai2, .clip or .xcf. It also
 learns your **original characters** and finds them across your whole library.
 
-Runs on your own hardware with [Ollama](https://ollama.com). Nothing leaves your network, and your drawings are
-mounted **read-only**: the app never changes them.
+Runs on your own hardware: in Docker (e.g. on a NAS) or as a **Windows desktop app**, with optional local AI through
+[Ollama](https://ollama.com). Nothing leaves your network, and your drawings are only ever **read**: the app never
+changes them.
 
-![Drawings](docs/screenshots/1-drawings.png)
+![Drawings](docs/screenshots/01-drawings.png)
 
 > Personal project, shared as-is under the [MIT license](LICENSE). Issues and pull requests are welcome; no
 > guarantees. Builds on libsai, openpsd and clip_to_psd: see [THIRD_PARTY.md](THIRD_PARTY.md).
@@ -19,24 +20,37 @@ mounted **read-only**: the app never changes them.
 - **Search by picture:** paste, drop or upload a screenshot, a crop or a phone photo of a sketch. It finds the
   source file, even when the picture only exists on a hidden layer, and labels results *exact*, *likely* or *similar*.
 - **Layered files read layer by layer, with little memory:** PSD/PSB, PaintTool SAI and SAI 2, Clip Studio, GIMP.
+  Open any layered file and press **show** next to *layers indexed* to browse its layers; click one to see it large.
 - **Your characters:** a few reference pictures per character are enough. The AI checks drawings against them and
   gives a real probability; confident finds are tagged, uncertain ones wait in **"Maybe …?"** for your ✓/✕.
 - **Your own paths in results** (`D:\Art\OCs\Mira\flying.psd`, `\\nas\Art\…`), one click to copy, plus every exported
-  copy of the same drawing.
+  copy of the same drawing. In the desktop app: **open the file in its program** or **show it in Explorer**.
+- **AI is optional:** turn off *Use local AI features* and ArtFindR works without Ollama. Picture search, file names,
+  tags, previews and your own characters keep working, and nothing the AI made before is lost.
+- **Your library, your way:** exclude folders, sort by name or date, big previews of layered files.
 - **Built for big libraries:** tested with 120,000+ drawings and layers, on HDDs too.
 
 | Search by words, with "Maybe" suggestions | Search by picture: a photo of an old sketch… |
 |---|---|
-| ![Text search](docs/screenshots/2-search-words.png) | ![Picture search](docs/screenshots/3-search-picture.png) |
+| ![Text search](docs/screenshots/02-search-words.png) | ![Picture search](docs/screenshots/03-search-picture.png) |
 
 | …found on a hidden layer of a PSD | Your characters |
 |---|---|
-| ![Found in a layer](docs/screenshots/4-found-in-layer.png) | ![Characters](docs/screenshots/5-characters.png) |
+| ![Found in a layer](docs/screenshots/04-found-in-layer.png) | ![Characters](docs/screenshots/05-characters.png) |
+
+| Browse a file's layers: *layers indexed* → **show** | Click a layer to see it, e.g. the hidden sketch |
+|---|---|
+| ![Indexed layers](docs/screenshots/07-layers.png) | ![A layer opened](docs/screenshots/08-layer-open.png) |
+
+| Windows desktop app: first start | No AI? One switch, and you see what changes |
+|---|---|
+| ![Desktop app setup](docs/screenshots/10-desktop-setup.png) | ![AI features off](docs/screenshots/09-no-ai.png) |
 
 ## Install
 
-You need **Docker** and **Ollama** (on the same or another computer with a GPU; set `OLLAMA_HOST=0.0.0.0` there).
-Pull the models on the Ollama computer:
+Two ways to run it: **Docker** (a NAS, a server, any PC) or the **Windows desktop app**. Both are the same app.
+For the AI features you also need **Ollama** (on the same or another computer with a GPU; set `OLLAMA_HOST=0.0.0.0`
+there if it's another computer). Skip it if you want to use ArtFindR without AI. Pull the models on the Ollama computer:
 ```bash
 ollama pull qwen3.5:4b                               # describes your drawings and checks characters
 ollama pull qwen3-embedding:0.6b                     # meaning search
@@ -64,9 +78,10 @@ Then open the web page (port 8765 for A, 8000 for B). Indexing starts by itself;
 **Describe all now** or turn on automatic describing in Settings. **TrueNAS SCALE:** use the image in a Custom App,
 see the [guide](docs/GUIDE.md#truenas-scale).
 
-**Option C: Windows desktop app** (no Docker): build the installer once with `desktop\build.ps1` (or the GitHub
-Actions workflow), install it, open ArtFindR and add your folders under **Settings → Library → Add folders**. Ollama
-is installed separately, as above. See [desktop/README.md](desktop/README.md), also for moving your Docker cache over.
+**Option C: Windows desktop app** (no Docker): build the installer once by double-clicking
+`desktop\BUILD-AND-INSTALL.cmd` (or run the *Desktop app (Windows)* workflow on GitHub Actions), install it, and the
+first start asks for your drawings folders and whether to use AI. Add more folders later under **Settings → Library**.
+See [desktop/README.md](desktop/README.md), also for moving your Docker cache over.
 
 ## Characters
 
@@ -83,10 +98,11 @@ and make many more wrong character matches.
 
 ## Settings
 
-Most settings live on the **Settings** page, grouped and foldable: Ollama address, the models, AI requests at the
-same time, picture sizes, rescan interval, character thresholds. Values set there win over environment variables.
+Most settings live on the **Settings** page, grouped and foldable: AI on/off, Ollama address, the models, AI requests
+at the same time, picture sizes, drawings folders (desktop app), preview size, rescan interval, character thresholds.
+Values set there win over environment variables.
 
-![Settings](docs/screenshots/6-settings.png)
+![Settings](docs/screenshots/06-settings.png)
 
 The main environment variables (all optional; see the [guide](docs/GUIDE.md) for the full list):
 
