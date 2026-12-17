@@ -127,10 +127,9 @@ $$("#filterChips .chip").forEach((c) => {
 });
 
 // ---------------------------------------------------------------- results
-// While a drawing's picture is on its way: a soft shimmer with a twinkling sparkle, then the picture fades in
-const SPARK = `<div class="spark">${ic("sparkle")}</div>`;
+// While a drawing's picture is on its way its square gently "breathes" (lighter/darker), then the picture fades in
 function skeletons(n = 12) {
-  return Array.from({ length: n }, () => `<div class="tile skel" aria-hidden="true"><div class="im loading">${SPARK}</div>
+  return Array.from({ length: n }, () => `<div class="tile skel" aria-hidden="true"><div class="im loading"></div>
     <div class="meta"><div class="bar"></div><div class="bar short"></div></div></div>`).join("");
 }
 function watchPicture(el) {
@@ -156,7 +155,7 @@ function tile(r) {
   const el = document.createElement("div");
   el.className = "tile"; el.tabIndex = 0;
   el.innerHTML = `
-    <div class="im loading">${SPARK}<img loading="lazy" src="${r.thumb}" alt=""><div class="badges">${badges.join("")}</div></div>
+    <div class="im loading"><img loading="lazy" src="${r.thumb}" alt=""><div class="badges">${badges.join("")}</div></div>
     <div class="meta">
       <div class="name" title="${esc(r.name)}">${esc(r.name)}${r.layer_name ? ` › ${esc(r.layer_name)}` : ""}</div>
       <div class="sub" title="${esc(r.folder)}">&lrm;${esc(r.folder)}</div>${inLayer || rel}
