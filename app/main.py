@@ -11,8 +11,8 @@ from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
-from . import parking, activity, batch, characters, indexer, ollama, prefs, search
-from .config import settings
+from . import parking, activity, batch, characters, indexer, library, ollama, prefs, search
+from .config import posix, settings
 from .db import db
 
 logging.basicConfig(level=os.getenv("LOG_LEVEL", "INFO"),
@@ -291,6 +291,10 @@ def preview(item_id: int) -> FileResponse:
 
 # ---------------------------------------------------------------- excluded folders
 def _inside_root(path: str) -> Path:
+    if settings.desktop:
+        if not library.inside(posix(path)):
+            raise HTTPException(404)
+        return Path(path)
     p = Path(path)
     root = settings.drawings_root.resolve()
     rp = p.resolve()
@@ -301,7 +305,11 @@ def _inside_root(path: str) -> Path:
 
 @app.get("/api/folders/roots")
 def folder_roots() -> dict:
-    """The sections of "Exclude folders": one per mapped folder (HOST_PATH_MAP_...), or the drawings folder."""
+    """The sections of "Exclude folders": one per mapped folder (HOST_PATH_MAP_...), or the drawings folder.
+    Desktop app: one per library folder."""
+    if settings.desktop:
+        return {"roots": [{"path": r["path"].rstrip("/") or r["path"], "host": r["host"]}
+                          for r in library.view(counts=False) if r["online"]]}
     root = str(settings.drawings_root).rstrip("/")
     out = [{"path": c, "host": h} for c, h in settings.host_path_map
            if (c == root or c.startswith(root + "/")) and Path(c).is_dir()]
@@ -321,15 +329,16 @@ def folders(path: str) -> dict:
     except OSError:
         entries = []
     for e in entries:
+        epath = posix(e.path)
         has_children = False
         try:
             with os.scandir(e.path) as it:
                 has_children = any(c.is_dir(follow_symlinks=False) and not c.name.startswith(".") for c in it)
         except OSError:
             pass
-        n = db.one("SELECT COUNT(*) n FROM files WHERE dir=? OR dir LIKE ?", (e.path, e.path + "/%"))["n"]
-        n += parking.parked_count(e.path)
-        out.append({"name": e.name, "path": e.path, "host": settings.to_host_path(e.path),
+        n = db.one("SELECT COUNT(*) n FROM files WHERE dir=? OR dir LIKE ?", (epath, epath + "/%"))["n"]
+        n += parking.parked_count(epath)
+        out.append({"name": e.name, "path": epath, "host": settings.to_host_path(epath),
                     "has_children": has_children, "files": n})
     return {"folders": out}
 
@@ -365,6 +374,45 @@ def save_excluded(body: Excluded) -> dict:
     return {**_excluded_view(), "removing": removing}
 
 
+# ---------------------------------------------------------------- drawings folders (desktop app)
+@app.get("/api/library")
+def get_library() -> dict:
+    """Settings → Library: the drawings folders (desktop app), or the mounted folder (Docker)."""
+    return {"desktop": settings.desktop, "folders": library.view()}
+
+
+class LibraryAdd(BaseModel):
+    paths: list[str] = []
+
+
+@app.post("/api/library/add")
+def add_library(body: LibraryAdd) -> dict:
+    try:
+        r = library.add(body.paths)
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+    if r["added"]:
+        indexer.state.scan_requested.set()
+    return {**r, "folders": library.view()}
+
+
+class LibraryRemove(BaseModel):
+    path: str
+
+
+@app.post("/api/library/remove")
+def remove_library(body: LibraryRemove) -> dict:
+    try:
+        n = library.remove(body.path)
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+    # excluded folders inside it are forgotten too
+    keep = [p for p in indexer.excluded_folders() if library.inside(p)]
+    indexer.set_excluded_folders(keep)
+    indexer.state.scan_requested.set()
+    return {"removing": n, "folders": library.view()}
+
+
 class ViewBuild(BaseModel):
     size: int = 0
 
@@ -391,8 +439,10 @@ def original(item_id: int, inline: bool = False) -> FileResponse:
     if r is None:
         raise HTTPException(404)
     p = Path(r["path"]).resolve()
-    root = settings.drawings_root.resolve()
-    if root not in p.parents or not p.is_file():
+    if settings.desktop:
+        if not library.inside(r["path"]) or not p.is_file():
+            raise HTTPException(404)
+    elif settings.drawings_root.resolve() not in p.parents or not p.is_file():
         raise HTTPException(404)
     media = mimetypes.guess_type(p.name)[0] or "application/octet-stream"
     return FileResponse(p, media_type=media, filename=p.name,
@@ -588,8 +638,10 @@ def character_verdict(item_id: int, v: Verdict) -> dict:
         characters.user_verdict(item_id, v.name, v.same)
     except KeyError:
         raise HTTPException(404, "character not found")
-    indexer.embed_items([item_id])
     indexer.state.bump()
+    # the drawing's search text now names the character: Ollama makes its new embedding in the background
+    # (it can take seconds while Ollama is busy describing)
+    characters.later(indexer.embed_items, [item_id])
     return {"ok": True}
 
 

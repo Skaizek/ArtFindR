@@ -14,4 +14,17 @@ fixed version while building the image (except the small patch and the readers w
 
 The image keeps the license files of libsai, openpsd and clip_to_psd next to the tools built from them.
 
+## Windows desktop app
+
+The desktop installer and portable zip (built by `desktop\build-windows.ps1` or the GitHub workflow, not stored in
+this repository) also contain these programs, each with its own license files included:
+
+| Project | Used for | License |
+|---|---|---|
+| [Electron](https://www.electronjs.org) (with Chromium) | The app window | MIT; Chromium's licenses in `LICENSES.chromium.html` next to `ArtFindR.exe` |
+| [Python](https://www.python.org) (embeddable package) | Runs the ArtFindR server | PSF License (`resources\runtime\python\LICENSE.txt`) |
+| Python packages listed in `desktop/requirements-desktop.txt` | As above | Their licenses are kept in their `*.dist-info` folders |
+| [MinGW-w64](https://www.mingw-w64.org) / GCC runtime | Builds the file readers for Windows | GCC Runtime Library Exception; winpthreads: MIT |
+| [NSIS](https://nsis.sourceforge.io) | The installer | zlib/libpng |
+
 The AI models (Qwen, EmbeddingGemma…) are not part of ArtFindR; they run in your own Ollama under their own licenses.

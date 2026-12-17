@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<meta name="color-scheme" content="light dark">
+<title>ArtFindR</title>
+<style>
+  :root { --p: #0b57d0; --fg: #1f1f1f; --fg2: #444746; --bg: #fff; --card: #f0f4f9; --err: #b3261e; }
+  @media (prefers-color-scheme: dark) { :root { --p: #a8c7fa; --fg: #e3e3e3; --fg2: #c4c7c5; --bg: #131314; --card: #1e1f20; --err: #f2b8b5; } }
+  html, body { height: 100%; margin: 0; background: var(--bg); color: var(--fg); font: 15px/1.5 "Segoe UI", system-ui, sans-serif; }
+  body { display: grid; place-items: center; }
+  .box { width: min(640px, 90vw); text-align: center; }
+  .logo { display: inline-flex; align-items: center; gap: 10px; font-size: 28px; margin-bottom: 18px; }
+  .logo svg { width: 40px; height: 40px; fill: var(--p); }
+  .logo b { color: var(--p); }
+  .spin { width: 28px; height: 28px; margin: 18px auto; border: 3px solid var(--card); border-top-color: var(--p);
+    border-radius: 50%; animation: s 0.9s linear infinite; }
+  @keyframes s { to { transform: rotate(360deg); } }
+  #status { color: var(--fg2); min-height: 3em; }
+  .err h2 { color: var(--err); font-size: 18px; font-weight: 600; }
+  pre { text-align: left; background: var(--card); padding: 12px; border-radius: 10px; max-height: 40vh; overflow: auto;
+    font: 12px/1.45 Consolas, monospace; white-space: pre-wrap; }
+  button { height: 40px; padding: 0 22px; border-radius: 20px; border: 0; cursor: pointer; font: inherit; margin: 4px; }
+  .filled { background: var(--p); color: var(--bg); }
+  .tonal { background: var(--card); color: var(--fg); }
+</style>
+</head>
+<body>
+<div class="box">
+  <div class="logo"><svg viewBox="0 0 24 24"><path d="M7 14c-1.66 0-3 1.34-3 3 0 1.31-1.16 2-2 2 .92 1.22 2.49 2 4 2 2.21 0 4-1.79 4-4 0-1.66-1.34-3-3-3zm13.71-9.37-1.34-1.34a.996.996 0 0 0-1.41 0L9 12.25 11.75 15l8.96-8.96a.996.996 0 0 0 0-1.41z"/></svg><span>Art<b>FindR</b></span></div>
+  <div id="main"></div>
+</div>
+<script>
+  const q = new URLSearchParams(location.search);
+  const main = document.getElementById("main");
+  const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+  window.setStatus = (t) => { const el = document.getElementById("status"); if (el) el.textContent = t; };
+  if (q.get("error")) {
+    main.innerHTML = `<div class="err"><h2>${esc(q.get("error"))}</h2>
+      <p>The last lines of the log:</p><pre id="log">…</pre>
+      <button class="filled" id="restart">Start again</button><button class="tonal" id="openlog">Open the whole log</button></div>`;
+    window.artfindr.logTail().then((t) => { const el = document.getElementById("log"); el.textContent = t || "(empty)"; el.scrollTop = el.scrollHeight; });
+    document.getElementById("restart").onclick = () => window.artfindr.restartServer();
+    document.getElementById("openlog").onclick = () => window.artfindr.openLog();
+  } else {
+    main.innerHTML = `<div class="spin"></div><div id="status"></div>`;
+    setStatus(q.get("status") || "Starting…");
+  }
+</script>
+</body>
+</html>

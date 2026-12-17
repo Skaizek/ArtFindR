@@ -40,6 +40,16 @@
 
 namespace fs = std::filesystem;
 
+// Paths on the command line and in file names are UTF-8. On Windows (desktop app) std::filesystem would read a
+// narrow string in the C library's code page, so a folder like "Rysunki/Łódź" would break: convert explicitly.
+#ifdef _WIN32
+static fs::path ArgPath(const char* S) { return fs::u8path(S); }
+static std::string NarrowPath(const fs::path& P) { const auto U = P.u8string(); return std::string(U.begin(), U.end()); }
+#else
+static fs::path ArgPath(const char* S) { return fs::path(S); }
+static std::string NarrowPath(const fs::path& P) { return P.string(); }
+#endif
+
 template<typename T> static bool Rd(std::span<const std::byte>& b, T& v)
 {
 	if( b.size() < sizeof(T) ) return false;
@@ -284,7 +294,7 @@ int main(int argc, char* argv[])
 		std::puts("usage: sai2-layers <file.sai2> <outdir> [--layers] [--preview] [--max <px>] [--layer-max <px>]");
 		return 2;
 	}
-	const fs::path In = argv[1], Out = argv[2];
+	const fs::path In = ArgPath(argv[1]), Out = ArgPath(argv[2]);
 	bool WantLayers = false, WantPreview = false;
 	std::uint32_t Max = 1600, LayerMax = 1600;
 	for( int i = 3; i < argc; i++ )
@@ -296,12 +306,12 @@ int main(int argc, char* argv[])
 	}
 	std::error_code ec;
 	const auto FileSize = fs::file_size(In, ec);
-	if( ec ) { std::printf("cannot read %s\n", In.string().c_str()); return 1; }
+	if( ec ) { std::printf("cannot read %s\n", NarrowPath(In).c_str()); return 1; }
 	std::vector<std::byte> Data(FileSize);
 	{
 		std::ifstream F(In, std::ios::binary);
 		F.read(reinterpret_cast<char*>(Data.data()), std::streamsize(FileSize));
-		if( !F ) { std::printf("cannot read %s\n", In.string().c_str()); return 1; }
+		if( !F ) { std::printf("cannot read %s\n", NarrowPath(In).c_str()); return 1; }
 	}
 	fs::create_directories(Out);
 
@@ -339,7 +349,7 @@ int main(int argc, char* argv[])
 				const std::uint32_t a = v >> 24;      // stored straight; premultiply for averaging
 				px[0] = ((v >> 16) & 255) * a; px[1] = ((v >> 8) & 255) * a; px[2] = (v & 255) * a; px[3] = a * 255;
 			});
-			stbi_write_tga((Out / "preview.tga").string().c_str(), OW, OH, 4, Small.data());
+			stbi_write_tga(NarrowPath(Out / "preview.tga").c_str(), OW, OH, 4, Small.data());
 			J += ",\"preview\":[" + std::to_string(OW) + "," + std::to_string(OH) + "]";
 		}
 	}
@@ -371,7 +381,7 @@ int main(int argc, char* argv[])
 				px[0] = p[2]; px[1] = p[1]; px[2] = p[0]; px[3] = p[3]; // BGRA -> RGBA, premultiplied, 0x4000 = 1.0
 			});
 			const std::string File = "layer_" + std::to_string(i) + ".tga";
-			stbi_write_tga((Out / File).string().c_str(), OW, OH, 4, Small.data());
+			stbi_write_tga(NarrowPath(Out / File).c_str(), OW, OH, 4, Small.data());
 			J += std::string(n++ ? "," : "") + "{\"index\":" + std::to_string(i) + ",\"id\":" + std::to_string(L.id) +
 			     ",\"name\":\"" + Json(L.name) + "\",\"opacity\":" + std::to_string(L.opacity) +
 			     ",\"visible\":" + (L.visible ? "true" : "false") +
@@ -382,7 +392,7 @@ int main(int argc, char* argv[])
 		}
 	}
 	J += "],\"failed_layers\":" + std::to_string(Failed) + "}";
-	if( FILE* M = std::fopen((Out / "manifest.json").string().c_str(), "wb") )
+	if( FILE* M = std::fopen(NarrowPath(Out / "manifest.json").c_str(), "wb") )
 	{
 		std::fwrite(J.data(), 1, J.size(), M);
 		std::fclose(M);

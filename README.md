@@ -64,6 +64,10 @@ Then open the web page (port 8765 for A, 8000 for B). Indexing starts by itself;
 **Describe all now** or turn on automatic describing in Settings. **TrueNAS SCALE:** use the image in a Custom App,
 see the [guide](docs/GUIDE.md#truenas-scale).
 
+**Option C: Windows desktop app** (no Docker): build the installer once with `desktop\build.ps1` (or the GitHub
+Actions workflow), install it, open ArtFindR and add your folders under **Settings → Library → Add folders**. Ollama
+is installed separately, as above. See [desktop/README.md](desktop/README.md), also for moving your Docker cache over.
+
 ## Characters
 
 Add a character on **My characters** with 2–3 clear reference pictures, then run **Build everything → Best matches**

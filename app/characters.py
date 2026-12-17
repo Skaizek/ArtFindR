@@ -601,6 +601,24 @@ def _set_ai_tag(item_id: int, name: str, present: bool) -> None:
     db.refresh_fts(item_id)
 
 
+# Work that follows your yes/no (new automatic references, the drawing's search text) runs here, one job at a time,
+# so the page gets its answer at once and two quick answers can't add the same reference twice.
+from concurrent.futures import ThreadPoolExecutor as _Pool
+_later = _Pool(max_workers=1, thread_name_prefix="after-verdict")
+
+
+def _quietly(fn, *args) -> None:
+    try:
+        fn(*args)
+    except Exception as e:  # noqa: BLE001
+        log.info("after your answer: %s failed: %s", getattr(fn, "__name__", fn), e)
+
+
+def later(fn, *args) -> None:
+    """Run fn(*args) after the current answer, in the background."""
+    _later.submit(_quietly, fn, *args)
+
+
 def user_verdict(item_id: int, name: str, same: bool) -> None:
     """You said 'this is / isn't X'. Stored as the final answer; the AI never overrides it."""
     c = by_name(name)
@@ -611,7 +629,8 @@ def user_verdict(item_id: int, name: str, same: bool) -> None:
             checked_at=excluded.checked_at, unsure=0""", (item_id, c["id"], int(same), time.time()))
     _set_ai_tag(item_id, c["name"], same)
     if same:
-        after_found(c["id"], background_profile=True)
+        # topping up the automatic references can read the drawing from disk: not while you wait
+        _later.submit(_quietly, after_found, c["id"], True)
     if not same:  # also drop it from your own tags
         r = db.one("SELECT user_characters FROM items WHERE id=?", (item_id,))
         keep = [x.strip() for x in (r["user_characters"] or "").split(",") if x.strip() and x.strip().lower() != c["name"].lower()]

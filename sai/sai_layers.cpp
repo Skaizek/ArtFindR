@@ -39,6 +39,16 @@
 
 namespace fs = std::filesystem;
 
+// Paths on the command line and in file names are UTF-8. On Windows (desktop app) std::filesystem would read a
+// narrow string in the C library's code page, so a folder like "Rysunki/Łódź" would break: convert explicitly.
+#ifdef _WIN32
+static fs::path ArgPath(const char* S) { return fs::u8path(S); }
+static std::string NarrowPath(const fs::path& P) { const auto U = P.u8string(); return std::string(U.begin(), U.end()); }
+#else
+static fs::path ArgPath(const char* S) { return fs::path(S); }
+static std::string NarrowPath(const fs::path& P) { return P.string(); }
+#endif
+
 struct LayerInfo
 {
 	std::uint32_t id = 0, parent = 0, type = 0;
@@ -205,7 +215,7 @@ static void WriteLayer(LayerInfo& L, const fs::path& OutDir, std::size_t Index, 
 	std::uint32_t LW = 0, LH = 0;
 	const auto Small = Downscale(Crop, L.tw, L.th, LW, LH, Max);
 	L.file = "layer_" + std::to_string(Index) + ".tga";
-	stbi_write_tga((OutDir / L.file).string().c_str(), LW, LH, 4, Small.data());
+	stbi_write_tga(NarrowPath(OutDir / L.file).c_str(), LW, LH, 4, Small.data());
 }
 
 static std::uint32_t Tag4(const char* s) { return (std::uint32_t(s[0]) << 24) | (std::uint32_t(s[1]) << 16) | (std::uint32_t(s[2]) << 8) | std::uint32_t(s[3]); }
@@ -452,7 +462,7 @@ int main(int argc, char* argv[])
 		std::puts("usage: sai-layers <file.sai> <outdir> [--layers] [--no-composite] [--max <px>] [--layer-max <px>]");
 		return 2;
 	}
-	const fs::path In = argv[1], OutDir = argv[2];
+	const fs::path In = ArgPath(argv[1]), OutDir = ArgPath(argv[2]);
 	bool WantLayers = false, WantComposite = true;
 	std::uint32_t Max = 2048, LayerMax = 1024;
 	for( int i = 3; i < argc; i++ )
@@ -468,7 +478,7 @@ int main(int argc, char* argv[])
 	sai::Document Doc(In);
 	if( !Doc.IsOpen() )
 	{
-		std::printf("cannot open %s as a SAI 1 document\n", In.string().c_str());
+		std::printf("cannot open %s as a SAI 1 document\n", NarrowPath(In).c_str());
 		return 1;
 	}
 	const auto [CW, CH] = Doc.GetCanvasSize();
@@ -715,7 +725,7 @@ int main(int argc, char* argv[])
 				Out[i * 4 + k] = a > 1e-6f ? std::uint8_t(std::clamp(C[i * 4 + k] / a * 255.0f + 0.5f, 0.0f, 255.0f)) : 0;
 			Out[i * 4 + 3] = std::uint8_t(std::clamp(a * 255.0f + 0.5f, 0.0f, 255.0f));
 		}
-		stbi_write_tga((OutDir / "composite.tga").string().c_str(), OW, OH, 4, Out.data());
+		stbi_write_tga(NarrowPath(OutDir / "composite.tga").c_str(), OW, OH, 4, Out.data());
 	}
 
 	// ---- manifest (+ individual layers)
@@ -745,7 +755,7 @@ int main(int argc, char* argv[])
 		     std::to_string(L.th) + "],\"file\":\"" + File + "\"}";
 	}
 	J += "]}";
-	if( FILE* M = std::fopen((OutDir / "manifest.json").string().c_str(), "wb") )
+	if( FILE* M = std::fopen(NarrowPath(OutDir / "manifest.json").c_str(), "wb") )
 	{
 		std::fwrite(J.data(), 1, J.size(), M);
 		std::fclose(M);

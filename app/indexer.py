@@ -17,7 +17,7 @@ import numpy as np
 
 from . import imaging, ollama
 from .reader import quick_hash, read_file
-from .config import settings
+from .config import posix, settings
 from .db import db, path_to_words
 
 log = logging.getLogger("indexer")
@@ -194,9 +194,10 @@ def excluded_folders() -> list[str]:
 
 def set_excluded_folders(paths: list[str]) -> list[str]:
     import json
-    root = str(settings.drawings_root).rstrip("/")
-    clean = sorted({p.rstrip("/") for p in paths if isinstance(p, str) and (p.rstrip("/") + "/").startswith(root + "/")
-                    and p.rstrip("/") != root})
+    from . import library
+    roots = [r.rstrip("/") for r in library.folders()]
+    clean = sorted({p.rstrip("/") for p in paths if isinstance(p, str)
+                    and any(library.under(p.rstrip("/"), r) and p.rstrip("/") != r for r in roots)})
     db.x("INSERT OR REPLACE INTO app_settings(key, value) VALUES ('excluded_folders', ?)", (json.dumps(clean),))
     return clean
 
@@ -206,28 +207,31 @@ def is_excluded(path: str, folders: list[str] | None = None) -> bool:
     return any(path == f or path.startswith(f + "/") for f in folders)
 
 
-def _walk() -> dict[str, tuple[int, float]]:
-    root = settings.drawings_root
+def _walk(roots: list[str]) -> dict[str, tuple[int, float]]:
     found: dict[str, tuple[int, float]] = {}
     exts = set(settings.extensions)
-    excl = set(settings.exclude_dirs)
+    excl = set(settings.exclude_dirs) | {"System Volume Information"}
     # folders excluded in "Exclude folders": not entered at all, so their files count as gone and are removed
     # from the index (search, AI descriptions, character finding)
     skip = set(excluded_folders())
-    for dirpath, dirnames, filenames in os.walk(root, followlinks=False):
-        dirnames[:] = [d for d in dirnames if d not in excl and not d.startswith(".")
-                       and os.path.join(dirpath, d) not in skip]
-        for fn in filenames:
-            if fn.startswith("._") or fn.startswith("."):
-                continue
-            if os.path.splitext(fn)[1].lower() not in exts:
-                continue
-            full = os.path.join(dirpath, fn)
-            try:
-                st = os.stat(full)
-            except OSError:
-                continue
-            found[full] = (st.st_size, st.st_mtime)
+    for root in roots:
+        for dirpath, dirnames, filenames in os.walk(root, followlinks=False):
+            dirpath = posix(dirpath).rstrip("/")       # stored with forward slashes, also on Windows
+            dirnames[:] = [d for d in dirnames if d not in excl and not d.startswith(".")
+                           and f"{dirpath}/{d}" not in skip]
+            for fn in filenames:
+                if fn.startswith("._") or fn.startswith("."):
+                    continue
+                if os.path.splitext(fn)[1].lower() not in exts:
+                    continue
+                full = f"{dirpath}/{fn}"
+                if full in found:          # nested library folders: each file once
+                    continue
+                try:
+                    st = os.stat(full)
+                except OSError:
+                    continue
+                found[full] = (st.st_size, st.st_mtime)
     return found
 
 
@@ -254,16 +258,30 @@ def scan() -> dict[str, int]:
     t0 = time.time()
     state.scanning = True
     try:
-        if not settings.drawings_root.exists():
-            log.warning("drawings folder %s does not exist", settings.drawings_root)
+        from . import library
+        roots = library.folders()
+        if not roots and not library.configured():
+            # nothing chosen yet: keep whatever the index holds (e.g. a cache copied over from the Docker app,
+            # whose drawings are recognised as moved once their folder is added)
+            log.info("scan: no drawings folders yet (Settings → Library → Add folders)")
+            return {"new": 0, "changed": 0, "removed": 0}
+        up = [r for r in roots if library.online(r)]
+        offline = [r for r in roots if r not in up]
+        for r in offline:
+            log.warning("drawings folder %s is not reachable: its drawings stay in the index until it's back",
+                        settings.to_host_path(r))
+        if roots and not up:
             return {"new": 0, "changed": 0, "removed": 0}
         # folders that are no longer excluded: their parked drawings come back first (descriptions and all), so
         # the scan below sees them as known files instead of new ones
         from . import parking
         if parking.unpark(lambda p: is_excluded(p)):
             state.bump_pictures()
-        found = _walk()
+        found = _walk(up)
         known = {r["path"]: r for r in db.q("SELECT id, path, size, mtime, qhash, status FROM files")}
+        # files in a folder that's offline right now (unplugged drive, NAS asleep) aren't gone: leave them alone
+        if offline:
+            known = {p: k for p, k in known.items() if not any(library.under(p, r) for r in offline)}
         new = changed = removed = touched = 0
         # same size, new date: often a copy of the same file (e.g. copied over again) -> compare contents first
         same_content: set[str] = set()
@@ -293,7 +311,7 @@ def scan() -> dict[str, int]:
             for new_path, old_path in moved.items():
                 p = Path(new_path)
                 c.execute("UPDATE files SET path=?, dir=?, stem=?, ext=?, mtime=? WHERE id=?",
-                          (new_path, str(p.parent), p.stem.lower(), p.suffix.lower(), found[new_path][1], known[old_path]["id"]))
+                          (new_path, posix(str(p.parent)), p.stem.lower(), p.suffix.lower(), found[new_path][1], known[old_path]["id"]))
                 known[new_path] = known.pop(old_path)
         if moved:
             for new_path in moved:
@@ -308,7 +326,7 @@ def scan() -> dict[str, int]:
                 if k is None:
                     c.execute(
                         "INSERT INTO files(path, dir, stem, ext, size, mtime, status, created) VALUES (?,?,?,?,?,?, 'pending', ?)",
-                        (path, str(p.parent), p.stem.lower(), p.suffix.lower(), size, mtime, _created(path, mtime)),
+                        (path, posix(str(p.parent)), p.stem.lower(), p.suffix.lower(), size, mtime, _created(path, mtime)),
                     )
                     new += 1
                 elif path in same_content:
@@ -827,7 +845,14 @@ def stats() -> dict[str, Any]:
         "last_scan": state.last_scan, "last_scan_seconds": state.last_scan_seconds,
         "drawings_root": str(settings.drawings_root),
         "drawings_root_host": settings.to_host_path(str(settings.drawings_root)),
+        "desktop": settings.desktop,
+        "library": _library_view(),
     }
+
+
+def _library_view() -> list[dict]:
+    from . import library
+    return library.view(counts=False) if settings.desktop else []
 
 
 __all__ = ["state", "start", "scan", "stats", "caption_item", "embed_items", "get_llm_image",

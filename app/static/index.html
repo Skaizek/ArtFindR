@@ -207,6 +207,17 @@
     <details class="set-group" data-group="library" open>
       <summary>Library</summary>
     <div class="card outlined settings">
+      <div class="setting lib-setting" id="libSetting">
+        <div class="lib-main"><div class="s-title">Drawings folders</div>
+          <div class="s-sub" id="libSub">The folders ArtFindR searches, with every folder inside them. They are only read,
+            never changed. A new folder is scanned right away: picture search and file names work within minutes,
+            AI descriptions follow (Index page).</div>
+          <div class="lib-list" id="libList"></div>
+        </div>
+        <div class="set-actions" id="libActions">
+          <button type="button" class="btn filled sm" id="libAdd"><i data-i="folderAdd"></i>Add folders</button>
+        </div>
+      </div>
       <div class="setting">
         <div><div class="s-title">Preview size for layered files (px)</div>
           <div class="s-sub">How big drawing details show PSD, Clip Studio, SAI, SAI 2, GIMP, Krita and other files your browser

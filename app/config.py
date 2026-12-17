@@ -20,6 +20,11 @@ def _int(name: str, default: int) -> int:
         return default
 
 
+def posix(path: str) -> str:
+    """D:\\Art\\x.psd -> D:/Art/x.psd. Paths are stored and compared with forward slashes on every system."""
+    return str(path).replace("\\", "/") if os.name == "nt" else str(path)
+
+
 def _path_map(raw: str) -> list[tuple[str, str]]:
     """HOST_PATH_MAP="/drawings/art=D:\\Art;/drawings/old=E:\\Old" -> [(container, host)]"""
     out = []
@@ -34,6 +39,8 @@ def _path_map(raw: str) -> list[tuple[str, str]]:
 
 @dataclass
 class Settings:
+    # Desktop app (Electron): the drawings folders are chosen in Settings → Library instead of mounted at /drawings
+    desktop: bool = _bool("ARTFINDR_DESKTOP", False)
     drawings_root: Path = Path(os.getenv("DRAWINGS_ROOT", "/drawings"))
     cache_dir: Path = Path(os.getenv("CACHE_DIR", "/cache"))
 
@@ -98,6 +105,8 @@ class Settings:
 
     def to_host_path(self, container_path: str) -> str:
         """Translate /drawings/foo/bar.psd into the path as seen on your computer."""
+        if self.desktop:          # real paths already: only show them the Windows way
+            return container_path.replace("/", "\\") if os.name == "nt" else container_path
         for c, h in self.host_path_map:
             if container_path == c or container_path.startswith(c + "/"):
                 rest = container_path[len(c):].lstrip("/")

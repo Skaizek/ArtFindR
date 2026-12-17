@@ -21,6 +21,8 @@ const ICONS = {
   copy: "M16 1H4c-1.1 0-2 .9-2 2v14h2V3h12V1zm3 4H8c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h11c1.1 0 2-.9 2-2V7c0-1.1-.9-2-2-2zm0 16H8V7h11v14z",
   download: "M19 9h-4V3H9v6H5l7 7 7-7zM5 18v2h14v-2H5z",
   sparkle: "M19 9l1.25-2.75L23 5l-2.75-1.25L19 1l-1.25 2.75L15 5l2.75 1.25L19 9zm-7.5.5L9 4 6.5 9.5 1 12l5.5 2.5L9 20l2.5-5.5L17 12l-5.5-2.5zM19 15l-1.25 2.75L15 19l2.75 1.25L19 23l1.25-2.75L23 19l-2.75-1.25L19 15z",
+  folderAdd: "M20 6h-8l-2-2H4c-1.11 0-1.99.89-1.99 2L2 18c0 1.11.89 2 2 2h16c1.11 0 2-.89 2-2V8c0-1.11-.89-2-2-2zm-1 8h-3v3h-2v-3h-3v-2h3V9h2v3h3v2z",
+  openIn: "M19 19H5V5h7V3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14c1.1 0 2-.9 2-2v-7h-2v7zM14 3v2h3.59l-9.83 9.83 1.41 1.41L19 6.41V10h2V3h-7z",
   folder: "M10 4H4c-1.1 0-1.99.9-1.99 2L2 18c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V8c0-1.1-.9-2-2-2h-8l-2-2z",
   file: "M6 2c-1.1 0-1.99.9-1.99 2L4 20c0 1.1.89 2 1.99 2H18c1.1 0 2-.9 2-2V8l-6-6H6zm7 7V3.5L18.5 9H13z",
   refresh: "M17.65 6.35A7.958 7.958 0 0 0 12 4c-4.42 0-7.99 3.58-7.99 8s3.57 8 7.99 8c3.73 0 6.84-2.55 7.73-6h-2.08A5.99 5.99 0 0 1 12 18c-3.31 0-6-2.69-6-6s2.69-6 6-6c1.66 0 3.14.69 4.22 1.78L13 11h7V4l-2.35 2.35z",
@@ -284,8 +286,26 @@ function renderMaybe(list, who, where = "#similar") {
     bar.innerHTML = `<button class="vbtn yes" title="Yes, this is ${esc(who)}">${ic("check")}</button>
                      <button class="vbtn no" title="No, this is not ${esc(who)}">${ic("close")}</button>`;
     bar.onclick = (e) => e.stopPropagation();
-    bar.querySelector(".yes").onclick = async () => { await verdict(r.item_id, who, true); el.classList.add("gone"); snack(`Tagged as ${who}`); setTimeout(() => { el.remove(); $("#results").querySelector(".empty")?.remove(); $("#results").prepend(tile(r)); }, 250); };
-    bar.querySelector(".no").onclick = async () => { await verdict(r.item_id, who, false); el.classList.add("gone"); setTimeout(() => el.remove(), 250); };
+    // the drawing moves at once; the answer is saved meanwhile (if that fails it comes back, with a message)
+    const decide = (same) => {
+      bar.querySelectorAll("button").forEach((b) => (b.disabled = true));
+      const parent = el.parentNode, next = el.nextSibling;
+      let moved = null;
+      el.classList.add("gone");
+      if (same) snack(`Tagged as ${who}`);
+      const hide = setTimeout(() => {
+        el.remove();
+        if (same) { $("#results").querySelector(".empty")?.remove(); moved = tile(r); $("#results").prepend(moved); }
+      }, 250);
+      verdict(r.item_id, who, same).catch((e) => {
+        clearTimeout(hide); moved?.remove();
+        el.classList.remove("gone"); bar.querySelectorAll("button").forEach((b) => (b.disabled = false));
+        if (!el.isConnected) parent.insertBefore(el, next?.parentNode === parent ? next : null);
+        snack(`Couldn't save that answer: ${e.message}`);
+      });
+    };
+    bar.querySelector(".yes").onclick = () => decide(true);
+    bar.querySelector(".no").onclick = () => decide(false);
     el.querySelector(".im").appendChild(bar);
     g.appendChild(el);
   });
@@ -375,29 +395,54 @@ $("#dViewSeg").onclick = (e) => {
   const b = e.target.closest("button[data-mode]"); if (!b) return;
   viewMode = b.dataset.mode; fitViewer();
 };
+// Desktop app (Electron): window.artfindr is the bridge to Windows (folder picker, Explorer, opening files)
+const desk = window.artfindr || null;
 function pathItem(path, ext, sub, icon = "file") {
   return `<div class="list-item">${ic(icon)}<div class="txt"><div class="p">${esc(path)}</div>
     ${sub ? `<div class="s">${sub}</div>` : ""}</div>
+    ${desk ? `<button class="icon-btn" data-open="${esc(path)}" title="Open in its program">${ic("openIn")}</button>
+    <button class="icon-btn" data-reveal="${esc(path)}" title="Show in Explorer">${ic("folder")}</button>` : ""}
     <button class="icon-btn" data-copy="${esc(path)}" title="Copy path">${ic("copy")}</button></div>`;
+}
+function wireDesktopButtons(root) {
+  if (!desk) return;
+  root.querySelectorAll("[data-reveal]").forEach((b) => (b.onclick = () => desk.showInFolder(b.dataset.reveal)));
+  root.querySelectorAll("[data-open]").forEach((b) => (b.onclick = async () => {
+    const err = await desk.openFile(b.dataset.open);
+    if (err) snack(err);
+  }));
 }
 const chipsOf = (s, cls = "input", icon = "") => (s || "").split(",").map((t) => t.trim()).filter(Boolean)
   .map((t) => `<span class="chip ${cls}">${icon ? ic(icon) : ""}${esc(t)}</span>`).join("");
 
 async function openDetail(id, hit) {
   if (hit && hit.item_id !== id) hit = null;
-  let d;
-  try { d = await api("/api/item/" + id); } catch (e) { return snack(e.message); }
   const img = $("#dImg");
-  img.src = d.preview;
+  const fresh = img.dataset.id != id;                  // a different drawing than the one shown last
+  img.dataset.id = id;
+  if (hit && !detail.open) {
+    // show the window right away (with the small picture the browser already has from the grid); the bigger
+    // picture and the details replace it as soon as they arrive
+    if (fresh) {
+      if (hit.thumb) img.src = hit.thumb;
+      $("#dInfo").innerHTML = `<div class="vi-head"><h2>${esc(hit.name || "")}</h2></div><div class="vi-sec muted">Loading…</div>`;
+    }
+    detail.showModal(); fitViewer();
+  }
+  let d;
+  try { d = await api("/api/item/" + id); } catch (e) { if (detail.open && img.dataset.id == id) detail.close(); return snack(e.message); }
+  if (img.dataset.id != id) return;                    // another drawing was opened meanwhile
+  // swap pictures only once the new one has loaded, so the window never goes blank
+  const swap = (src) => { const n = new Image(); n.onload = () => { if (img.dataset.id == id && !img.dataset.big) img.src = src; }; n.src = src; };
+  if (fresh) { delete img.dataset.big; swap(d.preview); }
   // browser-viewable originals (JPG/PNG/WebP/GIF) are swapped in at full resolution once loaded; layered files get
   // their bigger preview (Settings → Library), if one was made
   const big = [".jpg", ".jpeg", ".png", ".webp", ".gif"].includes(d.ext) ? `/api/original/${id}?inline=true` : d.view;
   if (big) {
     const full = new Image();
-    full.onload = () => { if (img.dataset.id == id) img.src = full.src; };
+    full.onload = () => { if (img.dataset.id == id) { img.dataset.big = "1"; img.src = full.src; } };
     full.src = big;
   }
-  img.dataset.id = id;
   const layered = LAYERED.includes(d.ext);
   const rel = d.related || [];
   const found = hit?.matched_layer ? hit : (openDetail._last?.id === id ? openDetail._last.hit : null);
@@ -442,6 +487,7 @@ async function openDetail(id, hit) {
       <div class="lgrid">${d.layers.map((l) => `<figure><img loading="lazy" src="/api/thumb/${l.item_id}?v=${d.v}" alt="" data-full="/api/preview/${l.item_id}?v=${d.v}" title="Click to see the layer"><figcaption title="${esc(l.name)}">${esc(l.name)}</figcaption></figure>`).join("")}</div></details>` : ""}
     <div class="vi-sec muted">Modified ${new Date(d.mtime * 1000).toLocaleString()}${d.caption_model ? ` · described by ${esc(d.caption_model)}` : ""}</div>`;
   $("#dInfo").querySelectorAll("[data-copy]").forEach((b) => (b.onclick = () => copy(b.dataset.copy)));
+  wireDesktopButtons($("#dInfo"));
   $("#dInfo").querySelectorAll(".found-layer img, .layer-list img").forEach((im) => (im.onclick = () => lightbox(im.dataset.full)));
   const useRef = async (name) => {
     try {
@@ -758,7 +804,12 @@ async function loadStatus() {
 
   // banner for problems that need the user
   let banner = "";
-  if (!o.reachable) banner = `<div class="banner">${ic("warning")}<div><b>Can't reach Ollama</b> at <code>${esc(o.url)}</code>. Picture and file-name search still work. AI descriptions continue when Ollama is back.</div></div>`;
+  if (i.desktop && !i.library.length) banner = `<div class="banner info">${ic("folderAdd")}<div class="grow"><b>Welcome to ArtFindR.</b>
+      Choose the folders with your drawings to start. They're only read, never changed.</div>
+      <button class="btn filled" onclick="showTab('settings');$('#libAdd').click()">Add folders</button></div>`;
+  else if (i.desktop && i.library.some((f) => !f.online)) banner = `<div class="banner">${ic("warning")}<div><b>Not reachable:</b>
+      ${i.library.filter((f) => !f.online).map((f) => `<code>${esc(f.host)}</code>`).join(", ")}. Its drawings stay searchable and are checked again when it's back.</div></div>`;
+  else if (!o.reachable) banner = `<div class="banner">${ic("warning")}<div><b>Can't reach Ollama</b> at <code>${esc(o.url)}</code>. Picture and file-name search still work. AI descriptions continue when Ollama is back.</div></div>`;
   else if (!o.vision_model_ready) banner = `<div class="banner">${ic("warning")}<div><b>Model missing.</b> On the Ollama computer run <code>ollama pull ${esc(o.vision_model)}</code></div></div>`;
   else if (i.ai_error && !/cannot reach ollama/i.test(i.ai_error)) banner = `<div class="banner error">${ic("warning")}<div>${esc(i.ai_error)}</div></div>`;
   if (!banner && !i.auto_describe && !i.describe_now && i.describe_pending > 0 && !localStorage.getItem("ds-hide-describe")) {
@@ -813,7 +864,8 @@ async function loadStatus() {
       ${i.views ? `<div class="stat" title="Settings → Library → Preview size for layered files"><div class="k">${i.views.size ? `Previews · ${i.views.size} px` : "Removing previews"}</div><div class="v">${i.views.done.toLocaleString()}<small> / ${i.views.total.toLocaleString()}</small></div>${meter(i.views.done, i.views.total)}</div>` : ""}
       ${lk.model ? `<div class="stat" title="How much each drawing looks like your characters. Used to choose which drawings the AI checks for each character."><div class="k">Picture likeness</div><div class="v">${(lk.pictures_embedded || 0).toLocaleString()}<small> / ${(lk.pictures_total || 0).toLocaleString()}</small></div>${meter(lk.pictures_embedded || 0, lk.pictures_total || 0)}</div>` : ""}`;
     $("#statusDetail").innerHTML = `<dl class="kv">
-      <dt>Drawings folder</dt><dd><code>${esc(i.drawings_root_host)}</code> · read-only</dd>
+      ${i.desktop ? `<dt>Drawings folders</dt><dd>${i.library.length ? i.library.map((f) => `<code>${esc(f.host)}</code>${f.online ? "" : ` <span class="bad">not reachable</span>`}`).join("<br>") : `none yet · <a href="#" onclick="showTab('settings');return false">Settings → Library → Add folders</a>`} · read-only</dd>`
+        : `<dt>Drawings folder</dt><dd><code>${esc(i.drawings_root_host)}</code> · read-only</dd>`}
       <dt>Ollama</dt><dd>${o.reachable ? `<span class="ok">Connected</span>` : `<span class="bad">Not reachable</span>`} · <code>${esc(o.url)}</code></dd>
       <dt>Vision model</dt><dd><code>${esc(s.config.vision_model)}</code> ${o.vision_model_ready ? `<span class="ok">ready</span>` : `<span class="bad">missing</span>`}</dd>
       <dt>Embedding model</dt><dd><code>${esc(s.config.embed_model || "off")}</code> ${o.embed_model_ready ? `<span class="ok">ready</span>` : `<span class="bad">missing — keyword search only</span>`}</dd>
@@ -900,6 +952,7 @@ async function loadSettings() {
   $("#setCheckSize").value = s.check_size;
   $("#setViewSize").value = s.view_size;
   api("/api/excluded").then(renderExclList).catch(() => {});
+  api("/api/library").then(renderLibrary).catch(() => {});
   viewDefault = s.view_default || "fill"; markSeg($("#setViewDefault"), viewDefault);
   const models = lastStatus?.ollama?.models || [];
   $("#modelList").innerHTML = models.map((m) => `<option value="${esc(m)}">`).join("");
@@ -1092,6 +1145,50 @@ $("#exclSave").onclick = async () => {
     exclDlg.close();
     snack(r.removing ? `Saved. ${r.removing.toLocaleString()} files in excluded folders are being set aside` : `Saved: ${r.top.length} excluded folder${r.top.length === 1 ? "" : "s"}`);
     renderExclList(r); loadStatus();
+  } catch (e) { snack(e.message); }
+};
+// ---------------------------------------------------------------- drawings folders (Settings → Library)
+function renderLibrary(d) {
+  const list = $("#libList");
+  if (!d.desktop) {           // Docker / TrueNAS: the folders are mounted, not chosen here
+    $("#libActions").hidden = true;
+    $("#libSub").textContent = "Set in docker-compose.yml or the TrueNAS app (mounted read-only under /drawings).";
+    list.innerHTML = d.folders.map((f) => `<div class="lib-row"><span class="lib-path">${esc(f.host)}</span></div>`).join("");
+    return;
+  }
+  list.innerHTML = d.folders.length ? d.folders.map((f) => `<div class="lib-row${f.online ? "" : " off"}">
+      ${ic("folder")}<div class="lib-txt"><div class="lib-path">${esc(f.host)}</div>
+      <div class="lib-meta">${f.online ? `${(f.files || 0).toLocaleString()} file${f.files === 1 ? "" : "s"}` : "Not reachable right now: its drawings stay until it's back"}</div></div>
+      ${desk ? `<button class="icon-btn sm" data-reveal="${esc(f.host)}" title="Show in Explorer">${ic("openIn")}</button>` : ""}
+      <button class="icon-btn sm" data-remove="${esc(f.path)}" data-host="${esc(f.host)}" data-files="${f.files || 0}" title="Remove from the library">${ic("delete")}</button>
+    </div>`).join("")
+    : `<div class="lib-empty">No folders yet. Press <b>Add folders</b> and choose the folders with your drawings
+       (PSD, Clip Studio, SAI, Krita, PNG…). Several at once is fine, also whole drives or network shares.</div>`;
+  wireDesktopButtons(list);
+  list.querySelectorAll("[data-remove]").forEach((b) => (b.onclick = async () => {
+    const n = +b.dataset.files;
+    if (!confirm(`Remove ${b.dataset.host} from the library?\n\nNothing is deleted from the folder. Its ${n.toLocaleString()} drawing${n === 1 ? "" : "s"} leave ArtFindR's index, with their AI descriptions and your tags (add the folder again to read them again).`)) return;
+    try {
+      const r = await api("/api/library/remove", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ path: b.dataset.remove }) });
+      renderLibrary({ desktop: true, folders: r.folders });
+      snack(`Removed. ${r.removing.toLocaleString()} drawings are leaving the index`); loadStatus();
+    } catch (e) { snack(e.message); }
+  }));
+}
+$("#libAdd").onclick = async () => {
+  let paths;
+  if (desk) paths = await desk.pickFolders();           // Windows' own folder picker, several folders at once
+  else {
+    const p = prompt("Folder with your drawings (full path, e.g. D:\\Art):");
+    paths = p ? [p] : [];
+  }
+  if (!paths || !paths.length) return;
+  try {
+    const r = await api("/api/library/add", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ paths }) });
+    renderLibrary({ desktop: true, folders: r.folders });
+    const why = r.skipped.map((s) => `${s.path}: ${s.why}`).join(" · ");
+    snack(r.added.length ? `Added ${r.added.length} folder${r.added.length === 1 ? "" : "s"}. Scanning now${why ? " · skipped " + why : ""}` : `Nothing added · ${why}`);
+    loadStatus();
   } catch (e) { snack(e.message); }
 };
 function renderExclList(d) {

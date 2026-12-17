@@ -167,6 +167,32 @@ def _sai_tools() -> Path:
     return Path(os.getenv("SAI_TOOLS_DIR", "/opt/libsai"))
 
 
+# Windows desktop app: the reader programs run without a console window popping up
+NO_WINDOW: dict = {"creationflags": 0x08000000} if __import__("os").name == "nt" else {}
+
+
+def _ascii_path(p: Path) -> str:
+    """Windows: libsai's thumbnail tools can't open names like "Łódź.sai"; give them the short 8.3 name
+    (ASCII) when Windows has one. Elsewhere, or when there is none, the path as it is."""
+    import os
+    s = str(p)
+    if os.name != "nt" or s.isascii():
+        return s
+    try:
+        import ctypes
+        buf = ctypes.create_unicode_buffer(32768)
+        n = ctypes.windll.kernel32.GetShortPathNameW(s, buf, len(buf))
+        return buf.value if 0 < n < len(buf) and buf.value.isascii() else s
+    except Exception:  # noqa: BLE001
+        return s
+
+
+def _exe(p: Path) -> Path:
+    """The reader programs are called psd-layers.exe etc. on Windows (desktop app)."""
+    import os
+    return p.with_name(p.name + ".exe") if os.name == "nt" and not p.suffix else p
+
+
 def _open_sai(path: Path) -> Image.Image:
     """PaintTool SAI (.sai / .sai2): the small preview image SAI stores in the file, extracted with
     libsai's tools (built into the Docker image). They only read the file; the PNG goes to /tmp."""
@@ -174,18 +200,18 @@ def _open_sai(path: Path) -> Image.Image:
     import tempfile
     tools = _sai_tools()
     order = ["Thumbnail-Sai2", "Thumbnail-Sai1"] if path.suffix.lower() == ".sai2" else ["Thumbnail-Sai1", "Thumbnail-Sai2"]
-    if not any((tools / t).exists() for t in order):
+    if not any(_exe(tools / t).exists() for t in order):
         raise ValueError("SAI support isn't installed in this image (rebuild with the current Dockerfile)")
     last = "no preview found"
     for tool in order:
-        exe = tools / tool
+        exe = _exe(tools / tool)
         if not exe.exists():
             continue
         with tempfile.TemporaryDirectory() as tmp:
             out = Path(tmp) / "preview.png"
             try:
                 # a separate process: an unusual file can't crash the app, and it can't hang it either
-                r = subprocess.run([str(exe), str(path), str(out)], capture_output=True, timeout=120, cwd=tmp)
+                r = subprocess.run([str(exe), _ascii_path(path), str(out)], capture_output=True, timeout=120, cwd=tmp, **NO_WINDOW)
             except subprocess.TimeoutExpired:
                 last = f"{tool} took too long"
                 continue
@@ -221,12 +247,12 @@ def _run_sai_tool(path: Path, args: list[str], timeout: int = 900) -> tuple[dict
     import json
     import subprocess
     import tempfile
-    exe = _sai_tools() / ("sai2-layers" if path.suffix.lower() == ".sai2" else "sai-layers")
+    exe = _exe(_sai_tools() / ("sai2-layers" if path.suffix.lower() == ".sai2" else "sai-layers"))
     if not exe.exists():
         return None
     tmp = tempfile.TemporaryDirectory()
     try:
-        r = subprocess.run([str(exe), str(path), tmp.name, *args], capture_output=True, timeout=timeout, cwd=tmp.name)
+        r = subprocess.run([str(exe), str(path), tmp.name, *args], capture_output=True, timeout=timeout, cwd=tmp.name, **NO_WINDOW)
     except subprocess.TimeoutExpired:
         log.info("reading %s took too long", path)
         tmp.cleanup()
@@ -350,7 +376,7 @@ def _clip_layer_pictures_clip_to_psd(path: Path):
         try:
             r = subprocess.run([sys.executable, "-I", str(tool), str(path), "--output-dir", tmp, "--log-level", "ERROR",
                                 "--text-layer-raster", "enable", "--gradient-layer-raster", "enable"],
-                               capture_output=True, timeout=900, cwd=tmp)
+                               capture_output=True, timeout=900, cwd=tmp, **NO_WINDOW)
         except subprocess.TimeoutExpired:
             log.info("reading the layers of %s took too long", path)
             return
@@ -471,7 +497,7 @@ def _psd_layer_picture(layer, idx: int, canvas: int) -> "Picture | None":
 
 def _psd_tool() -> "Path | None":
     import os
-    t = Path(os.getenv("PSD_TOOL", "/opt/psd/psd-layers"))
+    t = _exe(Path(os.getenv("PSD_TOOL", "/opt/psd/psd-layers")))
     return t if t.exists() else None
 
 
@@ -493,7 +519,7 @@ def _open_psd_low_memory(path: Path) -> "list[Picture] | None":
         if layers_on:
             args.append("--layers")
         try:
-            r = subprocess.run(args, capture_output=True, timeout=1800, cwd=tmp)
+            r = subprocess.run(args, capture_output=True, timeout=1800, cwd=tmp, **NO_WINDOW)
         except subprocess.TimeoutExpired:
             handle.cleanup()
             return None
@@ -668,7 +694,7 @@ def _open_xcf(path: Path):
     import os
     import subprocess
     import tempfile
-    tool = Path(os.getenv("XCF_TOOL", "/opt/xcf/xcf-layers"))
+    tool = _exe(Path(os.getenv("XCF_TOOL", "/opt/xcf/xcf-layers")))
     if not tool.exists():
         raise ValueError("GIMP reader (xcf-layers) is not installed")
     handle = tempfile.TemporaryDirectory()
@@ -676,7 +702,7 @@ def _open_xcf(path: Path):
     try:
         try:
             r = subprocess.run([str(tool), str(path), tmp, "--layer-max", str(WORK_SIZE)],
-                               capture_output=True, timeout=1800, cwd=tmp)
+                               capture_output=True, timeout=1800, cwd=tmp, **NO_WINDOW)
         except subprocess.TimeoutExpired:
             raise ValueError("reading the GIMP file took too long")
         man_path = Path(tmp) / "manifest.json"

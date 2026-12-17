@@ -1,0 +1,12 @@
+# The app's Python packages for the Windows desktop app (Windows wheels, installed by runtime.Dockerfile).
+# Same as ../requirements.txt, with uvicorn's Windows-friendly extras spelled out (no uvloop on Windows).
+fastapi>=0.115,<1
+uvicorn>=0.30
+httptools>=0.6
+websockets>=12
+python-multipart>=0.0.9
+pydantic>=2.6
+numpy>=2.0
+Pillow>=10.4
+opencv-python-headless>=4.10
+psd-tools>=1.9.34

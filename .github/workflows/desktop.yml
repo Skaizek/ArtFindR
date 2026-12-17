@@ -1,0 +1,52 @@
+# Builds the Windows installer of the desktop app in GitHub Actions (no Docker or Node needed on your PC).
+# Run it from the Actions tab (Run workflow), or push a tag like v0.6.5 (tags without "v", like the Docker releases, don't start it). The installer is attached to the run.
+name: Desktop app (Windows)
+
+on:
+  workflow_dispatch:
+  push:
+    tags: ["v*"]
+
+jobs:
+  runtime:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - name: Windows Python + readers (cross-compiled)
+        run: docker buildx build -f desktop/runtime.Dockerfile --output type=local,dest=desktop/runtime .
+      - uses: actions/upload-artifact@v4
+        with:
+          name: runtime
+          path: desktop/runtime
+          retention-days: 3
+
+  installer:
+    needs: runtime
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: runtime
+          path: desktop/runtime
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Smoke test (the bundled Python can load the app)
+        shell: pwsh
+        run: |
+          $env:ARTFINDR_DESKTOP = "1"; $env:CACHE_DIR = "$env:RUNNER_TEMP\afcache"; $env:PYTHONPATH = ""
+          desktop\runtime\python\python.exe -c "import sys; sys.path.insert(0, '.'); import app.main; print('app loads')"
+          Get-ChildItem desktop\runtime\tools -Recurse -Filter *.exe | ForEach-Object { $_.FullName }
+      - name: Build installer
+        working-directory: desktop
+        run: |
+          npm install --no-audit --no-fund
+          npm run dist
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: "false"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ArtFindR-Setup
+          path: desktop/dist/ArtFindR-Setup-*.exe

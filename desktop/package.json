@@ -1,0 +1,46 @@
+{
+  "name": "artfindr-desktop",
+  "productName": "ArtFindR",
+  "version": "0.6.5",
+  "description": "Search your own drawings (PSD, SAI, Clip Studio, Krita…) by words or by picture, on your computer.",
+  "main": "main.js",
+  "private": true,
+  "license": "SEE LICENSE IN ../LICENSE",
+  "scripts": {
+    "start": "electron .",
+    "dist": "electron-builder --win nsis --x64",
+    "pack": "electron-builder --win dir --x64"
+  },
+  "devDependencies": {
+    "electron": "^45.0.0",
+    "electron-builder": "^26.0.0"
+  },
+  "build": {
+    "appId": "com.artfindr.desktop",
+    "productName": "ArtFindR",
+    "copyright": "ArtFindR",
+    "directories": { "output": "dist", "buildResources": "build" },
+    "files": ["main.js", "preload.js", "splash.html", "setup.html", "build/icon.png", "package.json"],
+    "extraResources": [
+      { "from": "../app", "to": "backend/app", "filter": ["**/*", "!**/__pycache__/**", "!**/*.pyc"] },
+      { "from": "server.py", "to": "backend/server.py" },
+      { "from": "../LICENSE", "to": "backend/LICENSE" },
+      { "from": "../THIRD_PARTY.md", "to": "backend/THIRD_PARTY.md" },
+      { "from": "runtime", "to": "runtime", "filter": ["**/*", "!**/__pycache__/**"] }
+    ],
+    "win": {
+      "target": [{ "target": "nsis", "arch": ["x64"] }],
+      "icon": "build/icon.ico",
+      "artifactName": "ArtFindR-Setup-${version}.${ext}"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "ArtFindR",
+      "deleteAppDataOnUninstall": false
+    }
+  }
+}

@@ -4,3 +4,7 @@ cache/*
 .env
 __pycache__/
 *.pyc
+# desktop app build output
+desktop/node_modules/
+desktop/dist/
+desktop/runtime/

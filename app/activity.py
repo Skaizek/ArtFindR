@@ -225,10 +225,13 @@ def _loop() -> None:
 
 def start() -> None:
     from . import ollama
+    from . import library
     from .config import settings
+    folders = (", ".join(r["host"] for r in library.view(counts=False)) or "none yet (Settings → Library)"
+               if settings.desktop else settings.to_host_path(str(settings.drawings_root)))
     log.info("ArtFindR %s starting · drawings: %s (read-only) · cache: %s · Ollama: %s · vision model: %s · "
              "text embeddings: %s · picture model: %s · AI requests at once: %d",
-             os.getenv("APP_VERSION", "dev"), settings.to_host_path(str(settings.drawings_root)), settings.cache_dir,
+             os.getenv("APP_VERSION", "dev"), folders, settings.cache_dir,
              settings.ollama_url, settings.vision_model, settings.embed_model or "off",
              settings.image_embed_model or "off", ollama.parallel())
     threading.Thread(target=_loop, name="activity", daemon=True).start()

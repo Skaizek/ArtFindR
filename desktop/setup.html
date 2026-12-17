@@ -1,0 +1,195 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:">
+<meta name="color-scheme" content="light dark">
+<title>Welcome to ArtFindR</title>
+<style>
+  :root { --p: #0b57d0; --on-p: #fff; --fg: #1f1f1f; --fg2: #444746; --bg: #f8fafd; --card: #fff; --soft: #f0f4f9;
+    --line: #c4c7c5; --ok: #146c2e; --bad: #b3261e; --tonal: #c2e7ff; --on-tonal: #001d35; }
+  @media (prefers-color-scheme: dark) { :root { --p: #a8c7fa; --on-p: #062e6f; --fg: #e3e3e3; --fg2: #c4c7c5; --bg: #131314;
+    --card: #1e1f20; --soft: #282a2c; --line: #444746; --ok: #6dd58c; --bad: #f2b8b5; --tonal: #004a77; --on-tonal: #c2e7ff; } }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: var(--bg); color: var(--fg); font: 14px/1.5 "Segoe UI", system-ui, sans-serif; }
+  .wrap { max-width: 760px; margin: 0 auto; padding: 36px 28px 110px; }
+  .logo { display: flex; align-items: center; gap: 10px; font-size: 22px; }
+  .logo svg { width: 34px; height: 34px; fill: var(--p); } .logo b { color: var(--p); }
+  h1 { font-size: 28px; font-weight: 400; margin: 22px 0 4px; }
+  .lead { color: var(--fg2); margin: 0 0 26px; }
+  section { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 20px 22px; margin-bottom: 16px; }
+  h2 { display: flex; align-items: center; gap: 10px; font-size: 16px; font-weight: 600; margin: 0 0 4px; }
+  h2 .n { display: inline-grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; background: var(--tonal);
+    color: var(--on-tonal); font-size: 13px; }
+  h2 .opt { font-weight: 400; color: var(--fg2); font-size: 13px; }
+  .sub { color: var(--fg2); font-size: 13px; margin: 0 0 12px; }
+  .row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+  button { font: inherit; cursor: pointer; border: 0; border-radius: 20px; height: 38px; padding: 0 20px; }
+  .filled { background: var(--p); color: var(--on-p); font-weight: 600; }
+  .tonal { background: var(--tonal); color: var(--on-tonal); }
+  .text { background: none; color: var(--p); padding: 0 12px; }
+  button:disabled { opacity: .5; cursor: default; }
+  .folders { display: flex; flex-direction: column; gap: 4px; margin-bottom: 12px; }
+  .folder { display: flex; align-items: center; gap: 10px; background: var(--soft); border-radius: 10px; padding: 6px 6px 6px 12px; }
+  .folder svg { width: 20px; height: 20px; fill: var(--p); flex: none; }
+  .folder code { flex: 1; overflow-wrap: anywhere; }
+  .x { width: 32px; height: 32px; padding: 0; border-radius: 50%; background: none; color: var(--fg2); font-size: 18px; }
+  .x:hover { background: var(--line); }
+  .empty { border: 1px dashed var(--line); border-radius: 10px; padding: 12px 14px; color: var(--fg2); margin-bottom: 12px; }
+  code { font: 12.5px Consolas, ui-monospace, monospace; }
+  input[type=text] { font: 13px Consolas, ui-monospace, monospace; height: 38px; padding: 0 12px; border-radius: 8px;
+    border: 1px solid var(--line); background: var(--card); color: var(--fg); flex: 1; min-width: 240px; }
+  .status { margin-top: 10px; font-size: 13px; }
+  .ok { color: var(--ok); } .bad { color: var(--bad); }
+  .models { margin: 6px 0 0; padding: 0; list-style: none; }
+  .models li { margin: 3px 0; }
+  .models code.cmd { background: var(--soft); padding: 1px 6px; border-radius: 4px; user-select: all; }
+  label.switch { display: flex; gap: 16px; align-items: flex-start; padding: 10px 0; cursor: pointer; }
+  label.switch + label.switch { border-top: 1px solid var(--line); }
+  label.switch .t { font-weight: 600; } label.switch .d { color: var(--fg2); font-size: 13px; }
+  label.switch > div { flex: 1; }
+  input[type=checkbox] { appearance: none; width: 44px; height: 26px; border-radius: 13px; background: var(--line); position: relative;
+    flex: none; margin-top: 2px; cursor: pointer; transition: background .15s; }
+  input[type=checkbox]::after { content: ""; position: absolute; top: 3px; left: 3px; width: 20px; height: 20px; border-radius: 50%;
+    background: #fff; transition: left .15s; }
+  input[type=checkbox]:checked { background: var(--p); } input[type=checkbox]:checked::after { left: 21px; }
+  .bar { position: fixed; left: 0; right: 0; bottom: 0; background: var(--card); border-top: 1px solid var(--line); }
+  .bar .in { max-width: 760px; margin: 0 auto; padding: 14px 28px; display: flex; justify-content: flex-end; gap: 10px; align-items: center; }
+  .bar .note { margin-right: auto; color: var(--fg2); font-size: 13px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="logo"><svg viewBox="0 0 24 24"><path d="M7 14c-1.66 0-3 1.34-3 3 0 1.31-1.16 2-2 2 .92 1.22 2.49 2 4 2 2.21 0 4-1.79 4-4 0-1.66-1.34-3-3-3zm13.71-9.37-1.34-1.34a.996.996 0 0 0-1.41 0L9 12.25 11.75 15l8.96-8.96a.996.996 0 0 0 0-1.41z"/></svg><span>Art<b>FindR</b></span></div>
+  <h1>Welcome</h1>
+  <p class="lead">A few choices before ArtFindR looks at your drawings. You can change all of them later in Settings.</p>
+
+  <section>
+    <h2><span class="n">1</span>Your drawings folders</h2>
+    <p class="sub">ArtFindR searches these folders and every folder inside them. It only reads them and never changes,
+      moves or deletes anything. Choose several at once with Ctrl+click; whole drives and network shares
+      (<code>\\NAS\Art</code>) work too.</p>
+    <div id="folders"></div>
+    <button class="tonal" id="add">+ Add folders</button>
+  </section>
+
+  <section>
+    <h2><span class="n">2</span>AI with Ollama <span class="opt">optional</span></h2>
+    <p class="sub">Ollama describes your drawings so you can search them by words, and finds your characters.
+      Picture search and file-name search work without it. Get it free from ollama.com; it can also run on another PC.</p>
+    <div class="row">
+      <input type="text" id="ollama" spellcheck="false" aria-label="Ollama address">
+      <button class="tonal" id="test">Check</button>
+    </div>
+    <div class="status" id="ostatus"></div>
+  </section>
+
+  <section>
+    <h2><span class="n">3</span>Options</h2>
+    <label class="switch"><div><div class="t">Describe new drawings with AI automatically</div>
+      <div class="d">Off: drawings are described only when you press <b>Describe all now</b> (Index page), so you decide
+        when your graphics card works. Thousands of drawings take hours on a small GPU.</div></div>
+      <input type="checkbox" id="auto"></label>
+    <label class="switch"><div><div class="t">Index layers of PSD, SAI, Clip Studio and GIMP files</div>
+      <div class="d">Finds a drawing by a screenshot even when it lives on one layer of a sketchbook file. Reading
+        layers takes longer and uses more disk space for the index.</div></div>
+      <input type="checkbox" id="layers" checked></label>
+  </section>
+
+  <section>
+    <h2><span class="n">4</span>Where ArtFindR keeps its data</h2>
+    <p class="sub">The index, thumbnails, AI descriptions, tags and characters. About 100 KB per drawing (2 GB
+      for 20 000 drawings), more with layers. A fast drive with free space is best. Not inside a drawings folder.</p>
+    <div class="row"><code id="cache" style="flex:1;overflow-wrap:anywhere"></code>
+      <button class="text" id="cacheDefault" hidden>Default</button>
+      <button class="tonal" id="cacheBtn">Change…</button></div>
+  </section>
+</div>
+
+<div class="bar"><div class="in">
+  <span class="note" id="note"></span>
+  <button class="text" id="skip">Skip for now</button>
+  <button class="filled" id="go">Start ArtFindR</button>
+</div></div>
+
+<script>
+const A = window.artfindr;
+const $ = (s) => document.querySelector(s);
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const FOLDER = '<svg viewBox="0 0 24 24"><path d="M10 4H4c-1.1 0-1.99.9-1.99 2L2 18c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V8c0-1.1-.9-2-2-2h-8l-2-2z"/></svg>';
+const WANTED = [
+  ["qwen3.5:4b", "describes drawings and checks characters"],
+  ["qwen3-embedding:0.6b", "search by meaning"],
+  ["embeddinggemma-2:440m-q8_0-text-vision", "finds your characters by look"],
+];
+let folders = [], state = {}, cache = "";
+
+const norm = (p) => p.replace(/[\\/]+$/, "").toLowerCase();
+const inside = (p, root) => { const a = norm(p), b = norm(root); return a === b || a.startsWith(b + "\\") || a.startsWith(b + "/"); };
+
+function drawFolders() {
+  $("#folders").innerHTML = folders.length
+    ? `<div class="folders">${folders.map((f, i) => `<div class="folder">${FOLDER}<code>${esc(f)}</code>
+        <button class="x" data-i="${i}" title="Remove">×</button></div>`).join("")}</div>`
+    : `<div class="empty">No folders yet. Press <b>Add folders</b> and choose where your drawings are.</div>`;
+  document.querySelectorAll("#folders .x").forEach((b) => (b.onclick = () => { folders.splice(+b.dataset.i, 1); drawFolders(); }));
+  $("#go").textContent = folders.length ? "Start ArtFindR" : "Start without folders";
+  checkCache();
+}
+function checkCache() {
+  $("#cache").textContent = cache;
+  $("#cacheDefault").hidden = norm(cache) === norm(state.defaultCache || "");
+  const bad = folders.find((f) => inside(cache, f));
+  $("#note").innerHTML = bad ? `<span class="bad">The data folder is inside ${esc(bad)}: choose another one.</span>` : "";
+  $("#go").disabled = !!bad;
+}
+
+$("#add").onclick = async () => {
+  const picked = await A.pickFolders();
+  for (const p of picked || []) {
+    if (folders.some((f) => inside(p, f))) continue;                 // already covered by a chosen folder
+    folders = folders.filter((f) => !inside(f, p));                  // a parent replaces folders inside it
+    folders.push(p);
+  }
+  folders.sort((a, b) => a.localeCompare(b));
+  drawFolders();
+};
+$("#cacheBtn").onclick = async () => { const p = await A.pickCache(); if (p) { cache = p; checkCache(); } };
+$("#cacheDefault").onclick = () => { cache = state.defaultCache; checkCache(); };
+
+async function test() {
+  const url = $("#ollama").value.trim();
+  $("#ostatus").innerHTML = "Checking…";
+  const r = await A.testOllama(url);
+  if (!r.ok) {
+    $("#ostatus").innerHTML = `<span class="bad">${esc(r.error)}.</span> That's fine for now: ArtFindR starts without it
+      and connects when Ollama is running.`;
+    return;
+  }
+  const has = (m) => r.models.includes(m) || r.models.includes(m + ":latest");
+  $("#ostatus").innerHTML = `<span class="ok">Connected</span> · ${r.models.length} model${r.models.length === 1 ? "" : "s"} installed
+    <ul class="models">${WANTED.map(([m, what]) => has(m)
+      ? `<li><span class="ok">✓</span> <code>${esc(m)}</code> · ${what}</li>`
+      : `<li><span class="bad">missing</span> <code>${esc(m)}</code> · ${what} · run <code class="cmd">ollama pull ${esc(m)}</code></li>`).join("")}</ul>`;
+}
+$("#test").onclick = test;
+$("#ollama").addEventListener("keydown", (e) => { if (e.key === "Enter") test(); });
+
+async function finish(withFolders) {
+  $("#go").disabled = $("#skip").disabled = true;
+  $("#note").textContent = "Starting…";
+  await A.finishSetup({
+    folders: withFolders ? folders : [], cacheDir: cache, ollamaUrl: $("#ollama").value.trim(),
+    autoDescribe: $("#auto").checked, indexLayers: $("#layers").checked,
+  });
+}
+$("#go").onclick = () => finish(true);
+$("#skip").onclick = () => finish(false);
+
+A.setupState().then((s) => {
+  state = s; cache = s.cacheDir; $("#ollama").value = s.ollamaUrl;
+  drawFolders(); test();
+});
+</script>
+</body>
+</html>

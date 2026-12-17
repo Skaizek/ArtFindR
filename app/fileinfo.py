@@ -18,7 +18,7 @@ try:
     _statx = _libc.statx
     _statx.argtypes = [ctypes.c_int, ctypes.c_char_p, ctypes.c_int, ctypes.c_uint, ctypes.c_void_p]
     _statx.restype = ctypes.c_int
-except (OSError, AttributeError):
+except (OSError, AttributeError, TypeError):      # not Linux (Windows: os.stat has st_birthtime)
     _statx = None
 
 

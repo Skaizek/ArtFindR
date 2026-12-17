@@ -179,9 +179,19 @@ class DB:
 def path_to_words(path: str) -> str:
     """'/drawings/OCs/Mira_flying-v2.psd' -> 'OCs Mira flying v2 psd' (searchable)."""
     rel = path
-    root = str(settings.drawings_root)
-    if rel.startswith(root):
-        rel = rel[len(root):]
+    if settings.desktop:
+        # the library folder itself (D:/Art) isn't part of the words, only what's inside it
+        from .library import root_of
+        try:
+            best = root_of(rel)
+        except sqlite3.Error:
+            best = None
+        if best:
+            rel = rel[len(best.rstrip("/")):]
+    else:
+        root = str(settings.drawings_root)
+        if rel.startswith(root):
+            rel = rel[len(root):]
     words = re.split(r"[\\/_\-.\s]+", rel)
     # split CamelCase too: MyOC -> My OC MyOC
     out: list[str] = []

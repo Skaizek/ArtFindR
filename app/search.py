@@ -284,7 +284,8 @@ def _related(item: dict[str, Any], c: _Cache) -> list[dict[str, Any]]:
         for cand in (src.with_suffix(ext), src.with_suffix(ext.upper())):
             try:
                 if cand.is_file():
-                    out[str(cand)] = {"path": str(cand), "host_path": settings.to_host_path(str(cand)),
+                    cp = str(cand).replace("\\", "/")
+                    out[cp] = {"path": cp, "host_path": settings.to_host_path(cp),
                                       "ext": ext, "why": "source (not indexable)"}
                     break
             except OSError:
