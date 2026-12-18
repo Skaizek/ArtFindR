@@ -254,7 +254,10 @@ Write-Host "   precompiling Python files"
 & "$res\runtime\python\python.exe" -m compileall -q -j 0 --invalidation-mode unchecked-hash "$res\runtime\python\Lib\site-packages" "$res\backend" | Out-Null
 if ($LASTEXITCODE -ne 0) { Write-Host "   (a few files couldn't be precompiled; they are compiled when used)" }
 $version = (Get-Content "$Desktop\package.json" -Raw | ConvertFrom-Json).version
-Run $rcedit "$App\ArtFindR.exe" --set-icon "$Desktop\build\icon.ico" --set-file-version $version --set-product-version $version `
+# Windows' file properties want numbers only ("0.7.2a" -> 0.7.2); the full version is shown as the product version
+$numVersion = (($version -split "\.") | ForEach-Object { ($_ -replace "[^0-9]", "") -replace "^$", "0" }) -join "."
+Run $rcedit "$App\ArtFindR.exe" --set-icon "$Desktop\build\icon.ico" --set-file-version $numVersion --set-product-version $numVersion `
+    --set-version-string ProductVersion $version `
     --set-version-string ProductName ArtFindR --set-version-string FileDescription ArtFindR --set-version-string CompanyName ArtFindR `
     --set-version-string OriginalFilename ArtFindR.exe --set-version-string InternalName ArtFindR
 Write-Host "   Electron $ever - app $version"
@@ -287,7 +290,7 @@ if ($Installer) {
         Expand-To $nz $Work                          # makes $Work\nsis-3.10
     }
     Write-Host "   compressing (a few minutes: the app with Python is ~600 MB before compression)"
-    Run "$nsisDir\makensis.exe" /V2 "/DVERSION=$version" "/DAPPDIR=$App" "/DOUTFILE=$setup" "/DICON=$Desktop\build\icon.ico" "$Desktop\win\installer.nsi"
+    Run "$nsisDir\makensis.exe" /V2 "/DVERSION=$version" "/DNUMVERSION=$numVersion" "/DAPPDIR=$App" "/DOUTFILE=$setup" "/DICON=$Desktop\build\icon.ico" "$Desktop\win\installer.nsi"
 
     Write-Host "   portable zip"
     tar.exe -a -cf $portable -C $Work "ArtFindR"

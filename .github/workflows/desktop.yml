@@ -1,5 +1,5 @@
 # Builds the Windows installer of the desktop app in GitHub Actions (no Docker or Node needed on your PC).
-# Run it from the Actions tab (Run workflow), or push a tag like v0.7.2 (tags without "v", like the Docker releases, don't start it). The installer is attached to the run.
+# Run it from the Actions tab (Run workflow), or push a tag like v0.7.2a (tags without "v", like the Docker releases, don't start it). The installer is attached to the run.
 name: Desktop app (Windows)
 
 on:
