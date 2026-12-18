@@ -181,24 +181,24 @@
       <div class="setting ai-only">
         <div><div class="s-title">Model for describing drawings</div>
           <div class="s-sub">Writes the AI descriptions of your drawings. Empty = the <code>VISION_MODEL</code> app setting.</div></div>
-        <input id="setVisionModel" class="num wide" list="modelList" placeholder="qwen3.5:4b">
+        <input id="setVisionModel" class="num wide" data-empty="App setting (VISION_MODEL)" data-models autocomplete="off" placeholder="qwen3.5:4b">
       </div>
       <div class="setting ai-only">
         <div><div class="s-title">Model for character checks</div>
           <div class="s-sub">Which Ollama model compares drawings with your characters. Empty = the same as the vision model
             (recommended: <code>qwen3.5:4b</code>, which fits a 4 GB card; <code>qwen3.5:2b</code> makes many more
             wrong matches). Pull it on every Ollama computer you use.</div></div>
-        <input id="setCheckModel" class="num wide" list="modelList" placeholder="same as vision model">
+        <input id="setCheckModel" class="num wide" data-empty="Same as the describing model" data-models autocomplete="off" placeholder="same as vision model">
       </div>
       <div class="setting ai-only">
         <div><div class="s-title">Text embedding model (meaning search)</div>
           <div class="s-sub">Turns descriptions into vectors so searching finds drawings by meaning. Changing it re-makes those vectors in the background. Empty = keyword search only.</div></div>
-        <div class="combo"><input id="setEmbedModel" class="num wide" list="modelList" placeholder="off"><label class="check"><input type="checkbox" id="setEmbedCpu"> run on CPU</label></div>
+        <div class="combo"><input id="setEmbedModel" class="num wide" data-empty="Off: words only" data-models autocomplete="off" placeholder="off"><label class="check"><input type="checkbox" id="setEmbedCpu"> run on CPU</label></div>
       </div>
       <div class="setting ai-only">
         <div><div class="s-title">Picture model (picture likeness)</div>
           <div class="s-sub">Compares how drawings look with your characters' references. Changing it re-makes the picture vectors (quick). Empty = off.</div></div>
-        <input id="setImageModel" class="num wide" list="modelList" placeholder="off">
+        <input id="setImageModel" class="num wide" data-empty="Off" data-models autocomplete="off" placeholder="off">
       </div>
       <div class="setting ai-only">
         <div><div class="s-title">AI requests at the same time</div>
@@ -304,7 +304,7 @@
       </div>
     </div>
     </details>
-    <datalist id="modelList"></datalist>
+    <div id="modelMenu" class="model-menu" role="listbox" hidden></div>
   </section>
 </main>
 

@@ -1020,8 +1020,7 @@ async function loadSettings() {
   api("/api/excluded").then(renderExclList).catch(() => {});
   api("/api/library").then(renderLibrary).catch(() => {});
   viewDefault = s.view_default || "fill"; markSeg($("#setViewDefault"), viewDefault);
-  const models = lastStatus?.ollama?.models || [];
-  $("#modelList").innerHTML = models.map((m) => `<option value="${esc(m)}">`).join("");
+
   $("#setLayers").checked = !!s.index_layers;
 }
 async function saveSetting(values, msg) {
@@ -1030,6 +1029,69 @@ async function saveSetting(values, msg) {
 }
 $("#setAuto").onchange = (e) => saveSetting({ auto_describe: e.target.checked }, e.target.checked ? "New drawings will be described automatically" : "AI descriptions are now manual");
 $("#setLayers").onchange = (e) => saveSetting({ index_layers: e.target.checked }, e.target.checked ? "Layers will be indexed: PSD and SAI files are being re-read" : "Layers removed from the index: PSD and SAI files are being re-read");
+// ---------------------------------------------------------------- model fields: a dropdown of every installed model
+// (the browser's own suggestion list only shows models matching what is already typed, so a filled-in field
+// showed nothing until it was cleared). Click: all models; type: filtered; arrows + Enter; Esc closes.
+const modelMenu = { input: null, items: [], active: -1 };
+function modelChoices(filter) {
+  const all = lastStatus?.ollama?.models || [];
+  const f = filter.trim().toLowerCase();
+  return f ? all.filter((m) => m.toLowerCase().includes(f)) : all;
+}
+function drawModelMenu(filter = "") {
+  const inp = modelMenu.input, menu = $("#modelMenu");
+  if (!inp) return;
+  const models = modelChoices(filter);
+  const cur = inp.value.trim();
+  const empty = { v: "", label: inp.dataset.empty || "None" };
+  modelMenu.items = [...(empty && !filter ? [empty] : []), ...models.map((m) => ({ v: m, label: m }))];
+  if (!modelMenu.items.length) {
+    menu.innerHTML = `<div class="mm-none">${(lastStatus?.ollama?.models || []).length ? "No installed model matches" : "No models found: is Ollama reachable?"}</div>`;
+  } else {
+    menu.innerHTML = modelMenu.items.map((it, k) => `<button type="button" role="option" data-k="${k}" class="${it.v === cur ? "cur" : ""} ${k === modelMenu.active ? "act" : ""}">
+      ${it.v ? esc(it.label) : `<span class="mm-empty">${esc(it.label)}</span>`}${it.v === cur ? ic("check") : ""}</button>`).join("");
+  }
+  const r = inp.getBoundingClientRect();
+  menu.style.left = `${Math.max(8, Math.min(r.left, innerWidth - Math.max(r.width, 260) - 8))}px`;
+  menu.style.width = `${Math.max(r.width, 260)}px`;
+  const below = innerHeight - r.bottom;
+  if (below < 220 && r.top > below) { menu.style.top = ""; menu.style.bottom = `${innerHeight - r.top + 4}px`; }
+  else { menu.style.bottom = ""; menu.style.top = `${r.bottom + 4}px`; }
+  menu.hidden = false;
+  menu.querySelector(".act")?.scrollIntoView({ block: "nearest" });
+}
+function openModelMenu(inp) {
+  modelMenu.input = inp; modelMenu.active = -1; modelMenu.typed = false;
+  drawModelMenu("");
+}
+function closeModelMenu() { $("#modelMenu").hidden = true; modelMenu.input = null; }
+function pickModel(k) {
+  const inp = modelMenu.input, it = modelMenu.items[k];
+  if (!inp || !it) return;
+  closeModelMenu();
+  if (inp.value.trim() !== it.v) { inp.value = it.v; inp.dispatchEvent(new Event("change")); }
+}
+$("#modelMenu").addEventListener("mousedown", (e) => e.preventDefault());       // keep the field focused
+$("#modelMenu").addEventListener("click", (e) => { const b = e.target.closest("button[data-k]"); if (b) pickModel(+b.dataset.k); });
+$$("input[data-models]").forEach((inp) => {
+  inp.addEventListener("focus", () => openModelMenu(inp));
+  inp.addEventListener("click", () => { if (modelMenu.input !== inp) openModelMenu(inp); });
+  inp.addEventListener("input", () => { modelMenu.input = inp; modelMenu.active = -1; modelMenu.typed = true; drawModelMenu(inp.value); });
+  inp.addEventListener("blur", () => setTimeout(() => { if (modelMenu.input === inp) closeModelMenu(); }, 120));
+  inp.addEventListener("keydown", (e) => {
+    if ($("#modelMenu").hidden) { if (e.key === "ArrowDown") { openModelMenu(inp); e.preventDefault(); } return; }
+    const n = modelMenu.items.length;
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+      e.preventDefault();
+      modelMenu.active = n ? (modelMenu.active + (e.key === "ArrowDown" ? 1 : -1) + n) % n : -1;
+      drawModelMenu(modelMenu.typed ? inp.value : "");
+    } else if (e.key === "Enter" && modelMenu.active >= 0) { e.preventDefault(); pickModel(modelMenu.active); }
+    else if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); closeModelMenu(); }
+  });
+});
+window.addEventListener("scroll", () => { if (modelMenu.input) drawModelMenu(modelMenu.typed ? modelMenu.input.value : ""); }, true);
+window.addEventListener("resize", () => { if (modelMenu.input) closeModelMenu(); });
+
 const txt = (id, key, msg) => ($(id).onchange = (e) => saveSetting({ [key]: e.target.value.trim() }, msg(e.target.value.trim())));
 txt("#setOllamaUrl", "ollama_url", (v) => v ? `Ollama address: ${v}` : "Ollama address from the app settings (OLLAMA_URL)");
 txt("#setVisionModel", "vision_model", (v) => v ? `Drawings are described with ${v}` : "Describing model from the app settings (VISION_MODEL)");
