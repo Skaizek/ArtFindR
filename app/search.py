@@ -583,6 +583,18 @@ def text_search(query: str, limit: int = 60, rerank: bool = False,
     }
 
 
+def _tagged_with(name: str) -> set[int]:
+    """Whole drawings tagged with this character, by you or the AI (the exact name: "Mira" is not "Miranda")."""
+    want = name.strip().lower()
+    out = set()
+    for r in db.q("SELECT id, characters, user_characters FROM items INDEXED BY items_chars WHERE layer_name IS NULL "
+                  "AND (characters LIKE ? OR user_characters LIKE ?)", (f"%{name}%", f"%{name}%")):
+        names = re.split(r"[,;\n]", f"{r['characters'] or ''},{r['user_characters'] or ''}")
+        if any(n.strip().lower() == want for n in names):
+            out.add(r["id"])
+    return out
+
+
 def _rank_all(query: str, rerank: bool, only_layered: bool, c: "_Cache") -> tuple[list, list, list, bool, str]:
     chars = _characters_in(query)
     ranks: dict[int, float] = {}
@@ -632,11 +644,10 @@ def _rank_all(query: str, rerank: bool, only_layered: bool, c: "_Cache") -> tupl
             fuse([int(res["ids"][j]) for j in top], 1.0)
 
     # 4) OC boost: drawings tagged with the named character float to the top
-    if chars:
-        for ch in chars:
-            like = f"%{ch['name']}%"
-            for r in db.q("SELECT id FROM items INDEXED BY items_chars WHERE layer_name IS NULL AND (characters LIKE ? OR user_characters LIKE ?)", (like, like)):
-                ranks[r["id"]] = ranks.get(r["id"], 0.0) + 0.02
+    tagged: dict[str, set[int]] = {ch["name"]: _tagged_with(ch["name"]) for ch in chars}
+    for ids in tagged.values():
+        for iid in ids:
+            ranks[iid] = ranks.get(iid, 0.0) + 0.02
 
     layered_ids = {r["id"] for r in db.q(
         f"SELECT i.id FROM items i JOIN files f ON f.id=i.file_id WHERE f.ext IN ({','.join('?' * len(LAYERED_EXTS))})", LAYERED_EXTS)}
@@ -645,8 +656,9 @@ def _rank_all(query: str, rerank: bool, only_layered: bool, c: "_Cache") -> tupl
     if only_layered:
         ordered = [t for t in ordered if t[0] in layered_ids]
 
-    # 5) a character was named: drawings that really are that character (tagged by you, confirmed by the
-    #    AI, or with the name in the file/folder name) are the results; the rest is only "maybe".
+    # 5) a character was named: drawings that really are that character (tagged by you or confirmed by the AI)
+    #    are the results; the rest is only "maybe". A file merely NAMED like the character is not proof: it
+    #    shows in "Files that contain …" above the results instead.
     others: list[tuple[int, float]] = []
     unsure_conf: dict[int, int] = {}
     if chars:
@@ -655,13 +667,7 @@ def _rank_all(query: str, rerank: bool, only_layered: bool, c: "_Cache") -> tupl
         ranks = {k: v for k, v in ranks.items() if k not in layer_ids}
         sure = set()
         for ch in chars:
-            like = f"%{ch['name']}%"
-            sure |= {r["id"] for r in db.q("SELECT id FROM items INDEXED BY items_chars WHERE layer_name IS NULL AND (characters LIKE ? OR user_characters LIKE ?)", (like, like))}
-            try:
-                sure |= {r[0] for r in db.q("SELECT rowid FROM items_fts WHERE items_fts MATCH ?",
-                                             (f'path_text:"{ch["name"].lower()}"*',))}
-            except Exception:
-                pass
+            sure |= tagged[ch["name"]]
             sure -= {r["item_id"] for r in db.q(
                 "SELECT item_id FROM char_checks WHERE char_id=(SELECT id FROM characters WHERE name=? COLLATE NOCASE) AND same=0 AND source='user'",
                 (ch["name"],))}
