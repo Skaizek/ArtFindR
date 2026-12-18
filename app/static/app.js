@@ -123,7 +123,7 @@ $$("#filterChips .chip").forEach((c) => {
   c.onclick = () => {
     opts[c.dataset.opt] = !opts[c.dataset.opt]; c.classList.toggle("on", opts[c.dataset.opt]);
     try { localStorage.setItem("ds-opts", JSON.stringify(opts)); } catch {}
-    if (c.dataset.opt !== "describe" && $("#q").value.trim()) $("#searchForm").requestSubmit();
+    if (c.dataset.opt !== "describe" && $("#q").value.trim()) { keepSearchView = true; $("#searchForm").requestSubmit(); }
   };
 });
 
@@ -246,8 +246,11 @@ function showNames(text, list, total) {
 // Library: date modified, newest first by default. Search: best match by default. Saved separately.
 const sortPrefs = {
   library: JSON.parse(localStorage.getItem("ds-sort-library") || "null") || { sort: "modified", order: "desc" },
-  search: JSON.parse(localStorage.getItem("ds-sort-search") || "null") || { sort: "relevance", order: "desc" },
+  search: { sort: "relevance", order: "desc" },        // every new search starts here (see the search form)
 };
+// Re-running the same search (other sort, grouping or filter chip) keeps what you picked; a new search always
+// starts with Best match and no grouping, so nobody thinks search is broken because of a forgotten setting.
+let keepSearchView = false;
 let sortView = null;     // "library" | "search" | null (no sorting, e.g. picture search)
 const SORT_NAMES = { relevance: "Best match", name: "Name", modified: "Date modified", created: "Date created" };
 function showSort(kind) {
@@ -269,7 +272,7 @@ document.addEventListener("click", (e) => { if (!$("#sortWrap").contains(e.targe
 // group by (Library and text search, remembered separately): sections by year/month created or by character
 const groupPrefs = {
   library: localStorage.getItem("ds-group-library") || "off",
-  search: localStorage.getItem("ds-group-search") || "off",
+  search: "off",
 };
 const GROUP_NAMES = { off: "Off", year: "Year", month: "Month", character: "Character" };
 function showGroup() {
@@ -297,7 +300,7 @@ $("#groupMenu").onclick = (e) => {
   localStorage.setItem("ds-group-" + sortView, now);
   showSort(sortView);
   $("#groupMenu").hidden = true; showGroup();
-  if (sortView === "library") showRecent(); else $("#searchForm").requestSubmit();
+  if (sortView === "library") showRecent(); else { keepSearchView = true; $("#searchForm").requestSubmit(); }
 };
 // a section heading wherever the group changes (pages that load while scrolling continue the same section)
 let lastGroup = null;
@@ -318,7 +321,7 @@ $("#sortMenu").onclick = (e) => {
   if (b.dataset.order) p.order = b.dataset.order;
   localStorage.setItem("ds-sort-" + sortView, JSON.stringify(p));
   $("#sortMenu").hidden = true;
-  if (sortView === "library") showRecent(); else $("#searchForm").requestSubmit();
+  if (sortView === "library") showRecent(); else { keepSearchView = true; $("#searchForm").requestSubmit(); }
 };
 
 // ---------------------------------------------------------------- text search
@@ -329,6 +332,12 @@ $("#searchForm").onsubmit = async (e) => {
   e.preventDefault();
   const text = q.value.trim();
   if (!text) return showRecent();
+  if (!keepSearchView) {
+    sortPrefs.search = { sort: "relevance", order: "desc" };
+    groupPrefs.search = "off";
+    localStorage.removeItem("ds-sort-before-group-search");
+  }
+  keepSearchView = false;
   showTab("search"); resetView();
   $("#queryInfo").innerHTML = `<span class="spinner"></span> Searching…`;
   showSort("search");
