@@ -70,10 +70,10 @@ The installed app isn't listed under Windows' *Installed apps*; remove it with `
 
 Double-click **`desktop\MAKE-INSTALLER.cmd`** (same build, nothing installed on your PC). In `desktop\dist` you get:
 
-- **`ArtFindR-Setup-0.7.0.exe`**: a normal installer (NSIS, downloaded by the script). Installs for that user without
+- **`ArtFindR-Setup-0.7.2.exe`**: a normal installer (NSIS, downloaded by the script). Installs for that user without
   admin rights, adds Start menu and desktop shortcuts, and appears in Windows' *Installed apps* with an uninstaller.
   Uninstalling keeps their cache (descriptions, tags, characters).
-- **`ArtFindR-0.7.0-portable.zip`**: unzip anywhere (also a USB stick) and start `ArtFindR.exe`.
+- **`ArtFindR-0.7.2-portable.zip`**: unzip anywhere (also a USB stick) and start `ArtFindR.exe`.
 
 Either one is roughly 250–350 MB. The person needs Windows 10/11 64-bit, and Ollama with the models for the AI
 features (picture and file-name search work without it). The files aren't code-signed, so Windows may show
@@ -88,7 +88,7 @@ You need **Docker Desktop** (running) and **Node.js 20+**. From the project fold
 powershell -ExecutionPolicy Bypass -File desktop\build.ps1
 ```
 
-Result: `desktop\dist\ArtFindR-Setup-0.7.0.exe`. It installs for the current user (no admin rights), with Start menu and
+Result: `desktop\dist\ArtFindR-Setup-0.7.2.exe`. It installs for the current user (no admin rights), with Start menu and
 desktop shortcuts. The first build takes ~10–15 minutes (downloads and compiles); `-SkipRuntime` reuses the runtime
 when only the app's own files changed.
 

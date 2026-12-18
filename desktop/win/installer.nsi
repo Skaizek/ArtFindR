@@ -1,5 +1,5 @@
 ; ArtFindR installer (NSIS). Built by build-windows.ps1 -Installer:
-;   makensis /DVERSION=0.7.0 /DAPPDIR=<folder with ArtFindR.exe> /DOUTFILE=<setup.exe> /DICON=<icon.ico> installer.nsi
+;   makensis /DVERSION=0.7.2 /DAPPDIR=<folder with ArtFindR.exe> /DOUTFILE=<setup.exe> /DICON=<icon.ico> installer.nsi
 ; Installs for the current user (no admin rights), like most apps from the web: %LOCALAPPDATA%\Programs\ArtFindR.
 ; Uninstalling keeps the user's cache (%LOCALAPPDATA%\ArtFindR: index, descriptions, tags, characters).
 
