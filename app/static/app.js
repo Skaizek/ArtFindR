@@ -82,7 +82,7 @@ function lightbox(src, layer = null, name = "") {
   lb.ctl?.abort();
   if (lb.url) URL.revokeObjectURL(lb.url);
   Object.assign(lb, { layer, name, blob: null, url: null, ctl: null });
-  $("#lbImg").src = src;
+  $("#lbImg").src = src; $("#lbImg").style.background = "";
   $("#lbBar").hidden = !layer;
   $("#lbFull").hidden = false; $("#lbFull").disabled = false; $("#lbProg").hidden = true;
   $("#lbMsg").hidden = true; $("#lbActs").hidden = true;
@@ -120,6 +120,7 @@ $("#lbFull").onclick = async () => {
     lb.url = URL.createObjectURL(lb.blob);
     const img = $("#lbImg");
     await new Promise((ok, bad) => { img.onload = ok; img.onerror = () => bad(new Error("The browser couldn't show this picture")); img.src = lb.url; });
+    img.style.background = backdropFor(img);
     b.hidden = true;
     const w = img.naturalWidth, h = img.naturalHeight;                // the real size of what was loaded
     $("#lbSize").textContent = `${w.toLocaleString()} × ${h.toLocaleString()} px · ${fmtSize(lb.blob.size)}`;
@@ -130,6 +131,26 @@ $("#lbFull").onclick = async () => {
     $("#lbMsg").textContent = e.message; $("#lbMsg").hidden = false;
   }
 };
+// the same rule as the thumbnails (imaging._backdrop): a layer that is (almost) all very light paint on
+// transparency, like white sketch lines or highlights, goes on dark grey, otherwise it would vanish on white
+function backdropFor(img) {
+  try {
+    const k = Math.min(1, 256 / Math.max(img.naturalWidth, img.naturalHeight));
+    const w = Math.max(1, Math.round(img.naturalWidth * k)), h = Math.max(1, Math.round(img.naturalHeight * k));
+    const cv = document.createElement("canvas"); cv.width = w; cv.height = h;
+    const cx = cv.getContext("2d", { willReadFrequently: true });
+    cx.drawImage(img, 0, 0, w, h);
+    const d = cx.getImageData(0, 0, w, h).data;
+    let aSum = 0, lumSum = 0;
+    for (let i = 0; i < d.length; i += 4) {
+      const a = d[i + 3] / 255;
+      aSum += a; lumSum += (d[i] * 0.299 + d[i + 1] * 0.587 + d[i + 2] * 0.114) * a;
+    }
+    const covered = aSum / (w * h);
+    if (covered < 0.002 || covered > 0.97) return "#fff";
+    return lumSum / Math.max(aSum, 1e-6) > 215 ? "rgb(64, 64, 64)" : "#fff";
+  } catch { return "#fff"; }
+}
 function lbFileName() {
   const base = (lb.name || "layer").replace(/[\\/:*?"<>|›]+/g, " ").replace(/\s+/g, " ").trim().slice(0, 140);
   return (base || "layer") + ".png";
