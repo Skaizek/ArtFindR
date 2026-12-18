@@ -205,6 +205,7 @@ dialog.lightbox:has(.lb-bar:not([hidden])) img { max-height: calc(96vh - 76px); 
 .lb-bar { display: flex; align-items: center; justify-content: center; gap: 10px; flex-wrap: wrap; color: #fff; }
 .lb-bar[hidden], .lb-bar [hidden] { display: none !important; }
 #lbFull { gap: 10px; }
+#lbFull:disabled { opacity: 1; background: var(--primary); color: var(--on-primary); cursor: progress; }   /* stays solid while loading */
 .lb-prog { display: inline-flex; align-items: center; gap: 6px; font-variant-numeric: tabular-nums; min-width: 18px; }
 .lb-prog .spinner { width: 16px; height: 16px; border-width: 2px; border-color: currentColor; border-right-color: transparent; }
 .lb-msg { font-size: 13px; color: #ffb4ab; max-width: 60ch; text-align: center; }

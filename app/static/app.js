@@ -87,6 +87,8 @@ function lightbox(src, layer = null, name = "") {
   $("#lbFull").hidden = false; $("#lbFull").disabled = false; $("#lbProg").hidden = true;
   $("#lbMsg").hidden = true; $("#lbActs").hidden = true;
   $("#lbSaveLabel").textContent = window.artfindr?.desktop ? "Save…" : "Download";
+  // copying a picture only works in the desktop app (browsers block it on http://; right-click → Copy image works)
+  $("#lbCopy").hidden = !window.artfindr?.copyPicture;
   $("#lightbox").showModal();
 }
 $("#lightbox").addEventListener("close", () => { lb.ctl?.abort(); });
