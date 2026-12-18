@@ -281,8 +281,21 @@ function showGroup() {
 $("#groupBtn").onclick = (e) => { e.stopPropagation(); $("#sortMenu").hidden = true; showGroup(); $("#groupMenu").hidden = !$("#groupMenu").hidden; };
 $("#groupMenu").onclick = (e) => {
   const b = e.target.closest("button[data-group]"); if (!b || !sortView) return;
-  groupPrefs[sortView] = b.dataset.group;
-  localStorage.setItem("ds-group-" + sortView, b.dataset.group);
+  const was = groupPrefs[sortView], now = b.dataset.group, isDate = (g) => g === "year" || g === "month";
+  const p = sortPrefs[sortView], saveKey = "ds-sort-before-group-" + sortView;
+  if (isDate(now) && !isDate(was)) {
+    // grouping by date: sort by date modified (newest first); the sort you had is kept for when grouping is off
+    if (!localStorage.getItem(saveKey)) localStorage.setItem(saveKey, JSON.stringify({ sort: p.sort, order: p.order }));
+    p.sort = "modified"; p.order = "desc";
+    localStorage.setItem("ds-sort-" + sortView, JSON.stringify(p));
+  } else if (now === "off") {
+    const before = JSON.parse(localStorage.getItem(saveKey) || "null");
+    if (before) { p.sort = before.sort; p.order = before.order; localStorage.setItem("ds-sort-" + sortView, JSON.stringify(p)); }
+    localStorage.removeItem(saveKey);
+  }
+  groupPrefs[sortView] = now;
+  localStorage.setItem("ds-group-" + sortView, now);
+  showSort(sortView);
   $("#groupMenu").hidden = true; showGroup();
   if (sortView === "library") showRecent(); else $("#searchForm").requestSubmit();
 };
