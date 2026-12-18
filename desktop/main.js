@@ -312,7 +312,12 @@ ipcMain.handle("save-picture", async (e, name, bytes) => {
   });
   if (r.canceled || !r.filePath) return "canceled";
   const out = r.filePath.toLowerCase().endsWith(".png") ? r.filePath : r.filePath + ".png";
-  await fs.promises.writeFile(out, buf);
+  // never replaces an existing file (it could be one of your drawings): "wx" fails if the file is already there
+  try { await fs.promises.writeFile(out, buf, { flag: "wx" }); }
+  catch (err) {
+    if (err.code === "EEXIST") return "There is already a file with that name. ArtFindR never replaces files: pick another name.";
+    throw err;
+  }
   return "ok:" + out;
 });
 ipcMain.handle("copy-picture", (_e, bytes) => {

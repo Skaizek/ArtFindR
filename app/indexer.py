@@ -211,6 +211,10 @@ def _walk(roots: list[str]) -> dict[str, tuple[int, float]]:
     found: dict[str, tuple[int, float]] = {}
     exts = set(settings.extensions)
     excl = set(settings.exclude_dirs) | {"System Volume Information"}
+    try:                                   # ArtFindR's own cache, if someone put it inside a drawings folder
+        own_cache = str(settings.cache_dir.resolve())
+    except OSError:
+        own_cache = str(settings.cache_dir)
     # folders excluded in "Exclude folders": not entered at all, so their files count as gone and are removed
     # from the index (search, AI descriptions, character finding)
     skip = set(excluded_folders())
@@ -218,7 +222,8 @@ def _walk(roots: list[str]) -> dict[str, tuple[int, float]]:
         for dirpath, dirnames, filenames in os.walk(root, followlinks=False):
             dirpath = posix(dirpath).rstrip("/")       # stored with forward slashes, also on Windows
             dirnames[:] = [d for d in dirnames if d not in excl and not d.startswith(".")
-                           and f"{dirpath}/{d}" not in skip]
+                           and f"{dirpath}/{d}" not in skip
+                           and str(Path(dirpath, d).resolve()) != own_cache]
             for fn in filenames:
                 if fn.startswith("._") or fn.startswith("."):
                     continue
