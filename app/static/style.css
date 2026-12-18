@@ -610,3 +610,6 @@ input[data-models] { padding-right: 30px !important; cursor: pointer;
 .model-menu .mm-none { padding: 10px 14px; font-size: 13px; color: var(--on-surface-v); }
 .model-menu .mm-empty { font-style: italic; color: var(--on-surface-v); }
 .model-menu button:has(.mm-empty) { border-bottom: 1px solid var(--outline-v); margin-bottom: 4px; }
+.empty.slim { padding: 24px 16px; }
+#lookWrap .section-title { margin-top: 18px; }
+#lookTitle .muted { margin-left: 10px; font-size: 13px; font-weight: 400; }

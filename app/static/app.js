@@ -213,7 +213,7 @@ async function feedMore(f = feed) {
 new IntersectionObserver((es) => { if (es.some((e) => e.isIntersecting)) feedMore(); }, { rootMargin: "900px 0px" }).observe($("#more"));
 window.addEventListener("scroll", () => { if (feed && nearBottom()) feedMore(); }, { passive: true, capture: true });
 
-function resetView() { feedStop(); $("#similar").innerHTML = ""; $("#similarTitle").hidden = true; $("#similarTitle").textContent = "Drawings with similar content"; $("#queryImage").innerHTML = "";
+function resetView() { feedStop(); $("#lookWrap").hidden = true; $("#look").innerHTML = ""; $("#similar").innerHTML = ""; $("#similarTitle").hidden = true; $("#similarTitle").textContent = "Drawings with similar content"; $("#queryImage").innerHTML = "";
   $("#othersWrap").hidden = true; $("#others").innerHTML = ""; $("#namesWrap").hidden = true; $("#names").innerHTML = ""; }
 
 // "Files that contain …": file names with the search text in them, above the results. Hidden or shown is remembered.
@@ -373,11 +373,20 @@ async function imageSearch(file) {
   try {
     const d = await api("/api/search/image", { method: "POST", body: fd });
     const exact = d.results.filter((r) => r.match === "exact").length;
-    let info = exact ? `<span><b>Found it</b> — ${exact} exact match${exact > 1 ? "es" : ""}</span>`
-      : d.count ? `<span>No exact match · closest <b>${d.count}</b></span>` : `<span>No match</span>`;
+    const likely = d.results.filter((r) => r.match === "likely").length;
+    const parts = [exact && `${exact} exact`, likely && `${likely} likely`].filter(Boolean).join(", ");
+    let info = parts ? `<span><b>Best matches</b> · ${parts}</span>`
+      : d.count ? `<span>No confirmed match · <b>${d.count}</b> lookalike${d.count > 1 ? "s" : ""}</span>` : `<span>No match</span>`;
     if (d.query_caption?.description) info += `<span class="chip assist" title="${esc(d.query_caption.description)}">${ic("sparkle")}AI: ${esc(d.query_caption.description.slice(0, 60))}…</span>`;
     $("#queryInfo").innerHTML = info;
-    render(d.results, "#results", ["Not found", "This drawing doesn't seem to be in your folders yet — or it is still being indexed."]);
+    // confirmed matches (Exact / Likely) are the results; the rest are only lookalikes, in their own section
+    const best = d.results.filter((r) => r.match === "exact" || r.match === "likely");
+    const look = d.results.filter((r) => r.match !== "exact" && r.match !== "likely");
+    if (best.length) render(best, "#results");
+    else $("#results").innerHTML = look.length
+      ? `<div class="empty slim">${ic("image")}<div class="t">No confirmed match</div><div>Not indexed yet, in an excluded folder, or only a small zoomed-in part? The closest drawings are below.</div></div>`
+      : `<div class="empty">${ic("image")}<div class="t">Not found</div><div>This drawing doesn't seem to be in your folders yet — or it is still being indexed.</div></div>`;
+    if (look.length) { render(look, "#look"); $("#lookWrap").hidden = false; }
     if (d.similar_content?.length) { $("#similarTitle").hidden = false; render(d.similar_content, "#similar"); }
   } catch (err) { $("#queryInfo").innerHTML = `<span class="bad">${esc(err.message)}</span>`; $("#results").innerHTML = ""; }
   finally { loading(false); }
