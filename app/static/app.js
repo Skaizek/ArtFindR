@@ -6,6 +6,7 @@ const LAYERED = [".psd", ".psb", ".clip", ".lip", ".kra", ".ora", ".procreate", 
 // ---------------------------------------------------------------- icons (Material, inline = works offline)
 const ICONS = {
   sort: "M3 18h6v-2H3v2zM3 6v2h18V6H3zm0 7h12v-2H3v2z",
+  group: "M19 13H5c-1.1 0-2 .9-2 2v4c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2v-4c0-1.1-.9-2-2-2zm0-10H5c-1.1 0-2 .9-2 2v4c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2z",
   folderOff: "M20 6h-8l-2-2H7.17l2 2H20v10.83l1.71 1.71c.18-.31.29-.65.29-1.04V8c0-1.1-.9-2-2-2zM2.1 2.1.69 3.51 2.18 5C2.07 5.31 2 5.65 2 6v12c0 1.1.9 2 2 2h14.17l2.31 2.31 1.41-1.41L2.1 2.1zM4 18V6.83L15.17 18H4z",
   settings: "M19.14 12.94c.04-.3.06-.61.06-.94 0-.32-.02-.64-.07-.94l2.03-1.58a.49.49 0 0 0 .12-.61l-1.92-3.32a.488.488 0 0 0-.59-.22l-2.39.96c-.5-.38-1.03-.7-1.62-.94l-.36-2.54a.484.484 0 0 0-.48-.41h-3.84c-.24 0-.43.17-.47.41l-.36 2.54c-.59.24-1.13.57-1.62.94l-2.39-.96c-.22-.08-.47 0-.59.22L2.74 8.87c-.12.21-.08.47.12.61l2.03 1.58c-.05.3-.09.63-.09.94s.02.64.07.94l-2.03 1.58a.49.49 0 0 0-.12.61l1.92 3.32c.12.22.37.29.59.22l2.39-.96c.5.38 1.03.7 1.62.94l.36 2.54c.05.24.24.41.48.41h3.84c.24 0 .44-.17.47-.41l.36-2.54c.59-.24 1.13-.56 1.62-.94l2.39.96c.22.08.47 0 .59-.22l1.92-3.32c.12-.22.07-.47-.12-.61l-2.01-1.58zM12 15.6c-1.98 0-3.6-1.62-3.6-3.6s1.62-3.6 3.6-3.6 3.6 1.62 3.6 3.6-1.62 3.6-3.6 3.6z",
   star: "M12 17.27 18.18 21l-1.64-7.03L22 9.24l-7.19-.61L12 2 9.19 8.63 2 9.24l5.46 4.73L5.82 21z",
@@ -197,7 +198,11 @@ async function feedMore(f = feed) {
       if (!d.results.length) render([], "#results", f.empty);
     }
     const g = $("#results");
-    d.results.forEach((r) => g.appendChild(tile(r)));
+    if (f.offset === 0) lastGroup = null;
+    d.results.forEach((r) => {
+      if (r.group != null && r.group !== lastGroup) { g.appendChild(groupHead(r.group, d.groups)); lastGroup = r.group; }
+      g.appendChild(tile(r));
+    });
     f.offset += d.results.length;
     f.done = !d.has_more || !d.results.length;
     if (f.done) f.onEnd?.(d);
@@ -256,9 +261,40 @@ function showSort(kind) {
   $("#sortMenu").querySelectorAll("button[data-sort]").forEach((b) => { b.classList.toggle("on", b.dataset.sort === p.sort); b.hidden = kind === "library" && b.dataset.sort === "relevance"; });
   $("#sortMenu").querySelectorAll("button[data-order]").forEach((b) => { b.classList.toggle("on", b.dataset.order === p.order); b.hidden = p.sort === "relevance"; });
   $("#sortMenu").querySelectorAll(".sm-h")[1].hidden = p.sort === "relevance";
+  showGroup();
 }
-$("#sortBtn").onclick = (e) => { e.stopPropagation(); $("#sortMenu").hidden = !$("#sortMenu").hidden; };
-document.addEventListener("click", (e) => { if (!$("#sortWrap").contains(e.target)) $("#sortMenu").hidden = true; });
+$("#sortBtn").onclick = (e) => { e.stopPropagation(); $("#groupMenu").hidden = true; $("#sortMenu").hidden = !$("#sortMenu").hidden; };
+document.addEventListener("click", (e) => { if (!$("#sortWrap").contains(e.target)) { $("#sortMenu").hidden = true; $("#groupMenu").hidden = true; } });
+
+// group by (Library and text search, remembered separately): sections by year/month created or by character
+const groupPrefs = {
+  library: localStorage.getItem("ds-group-library") || "off",
+  search: localStorage.getItem("ds-group-search") || "off",
+};
+const GROUP_NAMES = { off: "Off", year: "Year", month: "Month", character: "Character" };
+function showGroup() {
+  const g = sortView ? groupPrefs[sortView] : "off";
+  $("#groupLabel").textContent = "Group by: " + GROUP_NAMES[g];
+  $("#groupBtn").classList.toggle("on", g !== "off");
+  $("#groupMenu").querySelectorAll("button[data-group]").forEach((b) => b.classList.toggle("on", b.dataset.group === g));
+}
+$("#groupBtn").onclick = (e) => { e.stopPropagation(); $("#sortMenu").hidden = true; showGroup(); $("#groupMenu").hidden = !$("#groupMenu").hidden; };
+$("#groupMenu").onclick = (e) => {
+  const b = e.target.closest("button[data-group]"); if (!b || !sortView) return;
+  groupPrefs[sortView] = b.dataset.group;
+  localStorage.setItem("ds-group-" + sortView, b.dataset.group);
+  $("#groupMenu").hidden = true; showGroup();
+  if (sortView === "library") showRecent(); else $("#searchForm").requestSubmit();
+};
+// a section heading wherever the group changes (pages that load while scrolling continue the same section)
+let lastGroup = null;
+function groupHead(label, groups) {
+  const n = (groups || []).find((g) => g.label === label)?.count;
+  const h = document.createElement("h2");
+  h.className = "group-head";
+  h.innerHTML = `${esc(label)}${n != null ? ` <span class="muted">${n.toLocaleString()} drawing${n === 1 ? "" : "s"}</span>` : ""}`;
+  return h;
+}
 $("#sortMenu").onclick = (e) => {
   const b = e.target.closest("button"); if (!b || !sortView) return;
   const p = sortPrefs[sortView];
@@ -287,7 +323,7 @@ $("#searchForm").onsubmit = async (e) => {
   loading(true);
   let who = null;
   await feedStart(
-    (offset, limit) => api("/api/search?" + new URLSearchParams({ q: text, rerank: !!opts.rerank, layered: !!opts.layered, offset, limit, sort: sortPrefs.search.sort, order: sortPrefs.search.order })),
+    (offset, limit) => api("/api/search?" + new URLSearchParams({ q: text, rerank: !!opts.rerank, layered: !!opts.layered, offset, limit, sort: sortPrefs.search.sort, order: sortPrefs.search.order, group: groupPrefs.search })),
     {
       onFirst: (d) => {
         showNames(text, d.name_matches, d.name_matches_total);
@@ -415,7 +451,7 @@ async function showRecent() {
   showSort("library");
   loading(true);
   const sp = sortPrefs.library;
-  await feedStart((offset, limit) => api(`/api/recent?offset=${offset}&limit=${limit}&sort=${sp.sort}&order=${sp.order}`), {
+  await feedStart((offset, limit) => api(`/api/recent?offset=${offset}&limit=${limit}&sort=${sp.sort}&order=${sp.order}&group=${groupPrefs.library}`), {
     empty: ["No drawings yet", "They'll appear here as soon as the first folder scan finds them."],
     onFirst: (d) => { if (d.total) $("#queryInfo").innerHTML = `<span><b>Library</b> · ${d.total.toLocaleString()} drawings</span>`; },
   });

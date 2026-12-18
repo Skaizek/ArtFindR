@@ -510,6 +510,60 @@ def _sorted(lifted: list, sort: str, order: str) -> list:
     return sorted(lifted, key=lambda t: (attrs.get(t[0], blank), t[0]), reverse=(order != "asc"))
 
 
+# ---------------------------------------------------------------- group by (Library and word search)
+GROUP_MODES = ("year", "month", "character")
+_MONTH_NAMES = ("January", "February", "March", "April", "May", "June", "July", "August", "September", "October",
+                "November", "December")
+NO_DATE, NO_CHARACTER = "Unknown date", "No character"
+
+
+def group_results(lifted: list, mode: str) -> tuple[list, list]:
+    """Put results into sections: by the year or month the drawing was created (newest first), or by character
+    (A-Z; a drawing tagged with two characters is in both sections; untagged last). Inside a section the chosen
+    sort order stays. Returns the results, each with extra["group"], and [(section, count), ...]."""
+    if mode not in GROUP_MODES or not lifted:
+        return lifted, []
+    ids = list({t[0] for t in lifted})
+    info: dict[int, Any] = {}
+    for i in range(0, len(ids), 500):
+        ch = ids[i:i + 500]
+        for r in db.q(f"""SELECT i.id, COALESCE(f.created, f.mtime) AS created, i.characters, i.user_characters
+                          FROM items i JOIN files f ON f.id=i.file_id WHERE i.id IN ({",".join("?" * len(ch))})""", ch):
+            info[r["id"]] = r
+    out: list = []
+    if mode in ("year", "month"):
+        def section(iid: int) -> tuple[int, str]:
+            ts = info[iid]["created"] if iid in info else None
+            if not ts:
+                return -1, NO_DATE
+            t = time.localtime(ts)
+            if mode == "year":
+                return t.tm_year * 100, str(t.tm_year)
+            return t.tm_year * 100 + t.tm_mon, f"{_MONTH_NAMES[t.tm_mon - 1]} {t.tm_year}"
+        tagged = [(t, *section(t[0])) for t in lifted]
+        tagged.sort(key=lambda x: -x[1])                  # stable: the chosen order stays inside a section
+        out = [(t[0], t[1], {**t[2], "group": label}) for t, _n, label in tagged]
+    else:
+        for t in lifted:
+            r = info.get(t[0])
+            names: dict[str, str] = {}
+            if r:
+                for n in re.split(r"[,;\n]", f"{r['characters'] or ''},{r['user_characters'] or ''}"):
+                    n = n.strip()
+                    if n and n.lower() not in names:
+                        names[n.lower()] = n
+            for n in (names.values() or [NO_CHARACTER]):
+                out.append((t[0], t[1], {**t[2], "group": n}))
+        out.sort(key=lambda x: (x[2]["group"] == NO_CHARACTER, x[2]["group"].casefold()))
+    counts: list = []
+    for t in out:
+        if counts and counts[-1][0] == t[2]["group"]:
+            counts[-1][1] += 1
+        else:
+            counts.append([t[2]["group"], 1])
+    return out, [{"label": g, "count": n} for g, n in counts]
+
+
 LAYERED_EXTS = ('.psd', '.psb', '.clip', '.lip', '.kra', '.ora', '.procreate', '.sai', '.sai2', '.xcf')
 NAME_MATCH_LIMIT = 200
 
@@ -554,16 +608,17 @@ def _query_vector(text: str) -> "np.ndarray | None":
 
 def text_search(query: str, limit: int = 60, rerank: bool = False,
                 only_layered: bool = False, offset: int = 0, sort: str = "relevance",
-                order: str = "desc") -> dict[str, Any]:
+                order: str = "desc", group: str = "off") -> dict[str, Any]:
     c = cache.get(wait=False)
-    key = (query.strip().lower(), rerank, only_layered, sort, order)
+    key = (query.strip().lower(), rerank, only_layered, sort, order, group)
     hit = _recent_searches.get(key)
     if offset > 0 and hit and time.time() - hit[0] < 600:
-        _, lifted, others_l, chars_found, sem_used, q = hit
+        _, lifted, others_l, chars_found, sem_used, q, groups = hit
     else:
         lifted, others_l, chars_found, sem_used, q = _rank_all(query, rerank, only_layered, c)
         lifted = _sorted(lifted, sort, order)
-        _recent_searches[key] = (time.time(), lifted, others_l, chars_found, sem_used, q)
+        lifted, groups = group_results(lifted, group)
+        _recent_searches[key] = (time.time(), lifted, others_l, chars_found, sem_used, q, groups)
         while len(_recent_searches) > 8:
             _recent_searches.pop(next(iter(_recent_searches)))
     page = lifted[offset:offset + limit]
@@ -576,6 +631,7 @@ def text_search(query: str, limit: int = 60, rerank: bool = False,
         "words_only_reason": why,
         "name_matches": names, "name_matches_total": names_total,
         "query": query, "count": len(page), "total": len(lifted), "offset": offset, "has_more": not last,
+        "groups": groups,
         "results": _hydrate(page, c),
         "others": _hydrate(others_l, c) if last else [],     # the "maybe" section comes after the last page
         "characters_detected": chars_found,

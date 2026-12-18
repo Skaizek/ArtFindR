@@ -4,6 +4,7 @@ from __future__ import annotations
 import logging
 import mimetypes
 import os
+import time
 from pathlib import Path
 
 from fastapi import FastAPI, File, Form, HTTPException, UploadFile
@@ -221,7 +222,7 @@ def set_settings(values: dict) -> dict:
 # ----------------------------------------------------------------------------- search
 @app.get("/api/search")
 def text_search(q: str, limit: int = 50, offset: int = 0, rerank: bool = False, layered: bool = False,
-                sort: str = "relevance", order: str = "desc") -> dict:
+                sort: str = "relevance", order: str = "desc", group: str = "off") -> dict:
     q = q.strip()
     if not q:
         raise HTTPException(400, "empty query")
@@ -229,7 +230,7 @@ def text_search(q: str, limit: int = 50, offset: int = 0, rerank: bool = False, 
     t0 = _t.time()
     rerank = rerank and ollama.enabled()          # the AI double-check needs Ollama
     res = search.text_search(q, limit=max(1, min(limit, 200)), rerank=rerank, only_layered=layered,
-                             offset=max(0, offset), sort=sort, order=order)
+                             offset=max(0, offset), sort=sort, order=order, group=group)
     if not offset:   # infinite scroll asks for more pages; log the search once
         log.info("text search %r: %s results%s%s in %.1fs", q, res.get("total", res.get("count")),
                  f", characters: {', '.join(res['characters_detected'])}" if res.get("characters_detected") else "",
@@ -261,12 +262,30 @@ async def image_search(file: UploadFile = File(...), describe: bool = Form(False
 _SORT_SQL = {"modified": "f.mtime", "created": "COALESCE(f.created, f.mtime)", "name": "f.stem || f.ext"}
 
 
+_grouped_library: dict = {}
+
+
 @app.get("/api/recent")
-def recent(limit: int = 50, offset: int = 0, sort: str = "modified", order: str = "desc") -> dict:
-    """The Library: every drawing, sorted by date modified (default), date created or name."""
+def recent(limit: int = 50, offset: int = 0, sort: str = "modified", order: str = "desc", group: str = "off") -> dict:
+    """The Library: every drawing, sorted by date modified (default), date created or name, optionally in
+    sections (group by year/month created or character)."""
     limit, offset = max(1, min(limit, 200)), max(0, offset)
     col = _SORT_SQL.get(sort, _SORT_SQL["modified"])
     d = "ASC" if order == "asc" else "DESC"
+    if group in search.GROUP_MODES:
+        key = (sort, order, group)
+        hit = _grouped_library.get(key)
+        if offset == 0 or not hit or time.time() - hit[0] > 600:
+            rows = db.q(f"""SELECT i.id FROM items i JOIN files f ON f.id=i.file_id
+                            WHERE i.layer_name IS NULL ORDER BY {col} {d}, i.id {d}""")
+            listed, groups = search.group_results([(r["id"], 0.0, {"match": "recent"}) for r in rows], group)
+            _grouped_library.clear()
+            _grouped_library[key] = hit = (time.time(), listed, groups)
+        _t, listed, groups = hit
+        page = listed[offset:offset + limit]
+        c = search.cache.get(wait=False)
+        return {"results": search._hydrate(page, c), "total": len(listed), "offset": offset,
+                "has_more": offset + len(page) < len(listed), "groups": groups}
     rows = db.q(
         f"""SELECT i.id FROM items i JOIN files f ON f.id=i.file_id
             WHERE i.layer_name IS NULL ORDER BY {col} {d}, i.id {d} LIMIT ? OFFSET ?""",

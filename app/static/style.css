@@ -613,3 +613,14 @@ input[data-models] { padding-right: 30px !important; cursor: pointer;
 .empty.slim { padding: 24px 16px; }
 #lookWrap .section-title { margin-top: 18px; }
 #lookTitle .muted { margin-left: 10px; font-size: 13px; font-weight: 400; }
+
+/* group by */
+.results-head .sort-wrap { display: flex; align-items: center; gap: 4px; }
+.menu-anchor { position: relative; }
+#groupBtn.on { color: var(--primary); background: color-mix(in srgb, var(--primary) 12%, transparent); }
+.sort-menu button.sub { padding-left: 48px; }
+.sort-menu button.sub.on::before { left: 26px; }
+.group-head { grid-column: 1 / -1; font-size: 18px; font-weight: 500; margin: 18px 0 2px; padding-bottom: 6px;
+  border-bottom: 1px solid var(--outline-v); color: var(--on-surface); }
+.group-head:first-child { margin-top: 0; }
+.group-head .muted { font-size: 13px; font-weight: 400; margin-left: 8px; }

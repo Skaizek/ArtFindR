@@ -63,6 +63,19 @@
       <div id="queryImage"></div>
       <div id="queryInfo"></div>
       <div class="sort-wrap" id="sortWrap" hidden>
+        <div class="menu-anchor">
+          <button type="button" class="btn text sm sort-btn" id="groupBtn" aria-haspopup="true"><i data-i="group"></i><span id="groupLabel">Group by: Off</span></button>
+          <div class="sort-menu" id="groupMenu" hidden>
+            <div class="sm-h">Group by</div>
+            <button type="button" data-group="off">Off</button>
+            <div class="sm-h">Date created</div>
+            <button type="button" data-group="year" class="sub">Year</button>
+            <button type="button" data-group="month" class="sub">Month</button>
+            <div class="sm-h">Tags</div>
+            <button type="button" data-group="character">Character</button>
+          </div>
+        </div>
+        <div class="menu-anchor">
         <button type="button" class="btn text sm sort-btn" id="sortBtn" aria-haspopup="true"><i data-i="sort"></i><span id="sortLabel">Date modified</span></button>
         <div class="sort-menu" id="sortMenu" hidden>
           <div class="sm-h">Sort by</div>
@@ -73,6 +86,7 @@
           <div class="sm-h">Order</div>
           <button type="button" data-order="asc">Ascending</button>
           <button type="button" data-order="desc">Descending</button>
+        </div>
         </div>
       </div>
     </div>
