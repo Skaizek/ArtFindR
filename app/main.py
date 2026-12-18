@@ -259,7 +259,9 @@ async def image_search(file: UploadFile = File(...), describe: bool = Form(False
     return res
 
 
-_SORT_SQL = {"modified": "f.mtime", "created": "COALESCE(f.created, f.mtime)", "name": "f.stem || f.ext"}
+# "Date created" = the earlier of created and modified: a file copied to the NAS (or another disk) gets the copy's
+# date as its creation date but keeps its modification date, and a drawing can't be changed before it was made
+_SORT_SQL = {"modified": "f.mtime", "created": "MIN(COALESCE(f.created, f.mtime), COALESCE(f.mtime, f.created))", "name": "f.stem || f.ext"}
 
 
 _grouped_library: dict = {}

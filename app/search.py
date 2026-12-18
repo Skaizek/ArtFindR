@@ -503,7 +503,7 @@ def _sorted(lifted: list, sort: str, order: str) -> list:
     attrs: dict[int, Any] = {}
     for i in range(0, len(ids), 500):
         ch = ids[i:i + 500]
-        for r in db.q(f"""SELECT i.id, f.stem || f.ext AS name, f.mtime, COALESCE(f.created, f.mtime) AS created
+        for r in db.q(f"""SELECT i.id, f.stem || f.ext AS name, f.mtime, MIN(COALESCE(f.created, f.mtime), COALESCE(f.mtime, f.created)) AS created
                           FROM items i JOIN files f ON f.id=i.file_id WHERE i.id IN ({",".join("?" * len(ch))})""", ch):
             attrs[r["id"]] = r["name"] if sort == "name" else r["mtime"] if sort == "modified" else r["created"]
     blank = "" if sort == "name" else 0.0
@@ -527,7 +527,7 @@ def group_results(lifted: list, mode: str) -> tuple[list, list]:
     info: dict[int, Any] = {}
     for i in range(0, len(ids), 500):
         ch = ids[i:i + 500]
-        for r in db.q(f"""SELECT i.id, COALESCE(f.created, f.mtime) AS created, i.characters, i.user_characters
+        for r in db.q(f"""SELECT i.id, MIN(COALESCE(f.created, f.mtime), COALESCE(f.mtime, f.created)) AS created, i.characters, i.user_characters
                           FROM items i JOIN files f ON f.id=i.file_id WHERE i.id IN ({",".join("?" * len(ch))})""", ch):
             info[r["id"]] = r
     out: list = []
