@@ -811,6 +811,13 @@ def _overlap(q_ink: np.ndarray, q_size: tuple[int, int], M: np.ndarray, item_id:
     return 2 * precision * recall / max(precision + recall, 1e-6)
 
 
+# the overall-look fingerprint counts only between pictures with real detail (see image_search)
+HASH_MIN_DETAIL = 8.0          # spread of grey levels of the picture shrunk to 32x32 (a blank page is ~0)
+HASH_MIN_POINTS = 40           # feature points of the drawing/layer (blank or blob layers have few or none)
+LOOKALIKE_MIN_INLIERS = 6      # a lookalike needs this many points that line up...
+LOOKALIKE_MAX_HASH = 12        # ...or this close a fingerprint (64 bits; unrelated pictures are ~14-32 apart)
+
+
 def image_search(data: bytes, limit: int = 40, describe: bool = False) -> dict[str, Any]:
     c = cache.get()
     img = imaging.load_query_image(data)
@@ -821,6 +828,15 @@ def image_search(data: bytes, limit: int = 40, describe: bool = False) -> dict[s
     # cheap global similarity (works for full images / exports)
     qd, qp = _u64(imaging.dhash(img)), _u64(imaging.phash(img))
     hd = np.minimum(_popcount64(c.dh ^ qd), _popcount64(c.ph ^ qp)).astype(np.float32)
+    # That fingerprint only means something when BOTH pictures have visible structure when shrunk to a few
+    # pixels: blank, solid-colour and blurry-blob layers, and faint sketches (thin lines on lots of white), all
+    # shrink to nearly flat grey and get nearly identical fingerprints. Then it says nothing: leave it out.
+    q_detail = float(np.asarray(img.convert("L").resize((32, 32), Image.BILINEAR), np.float32).std())
+    cand_pts = c._counts if len(c._counts) == n else np.full(n, HASH_MIN_POINTS, np.int64)
+    if q_detail < HASH_MIN_DETAIL:
+        hd[:] = 64.0
+    else:
+        hd[cand_pts < HASH_MIN_POINTS] = 64.0
     qc = np.frombuffer(imaging.color_hist(img), dtype=np.float32)
     col = np.minimum(c.color, qc).sum(axis=1)  # histogram intersection 0..1
 
@@ -872,8 +888,8 @@ def image_search(data: bytes, limit: int = 40, describe: bool = False) -> dict[s
             kind = "likely"
         else:
             kind = "similar"
-        if kind == "similar" and score < 0.25:
-            continue
+        if kind == "similar" and (score < 0.25 or (inl < LOOKALIKE_MIN_INLIERS and h > LOOKALIKE_MAX_HASH)):
+            continue                     # no real evidence: chance-level fingerprint, no points that line up
         scored.append((int(c.ids[k]), score, {"match": kind, "inliers": inl, "hash_distance": int(h),
                                                "overlap": None if ov is None else round(ov, 3)}))
 
