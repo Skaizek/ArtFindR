@@ -618,8 +618,12 @@ input[data-models] { padding-right: 30px !important; cursor: pointer;
 .results-head .sort-wrap { display: flex; align-items: center; gap: 4px; }
 .menu-anchor { position: relative; }
 #groupBtn.on { color: var(--primary); background: color-mix(in srgb, var(--primary) 12%, transparent); }
-.sort-menu button.sub { padding-left: 48px; }
-.sort-menu button.sub.on::before { left: 26px; }
+.sort-menu .sm-pair { display: flex; align-items: center; padding: 0 12px 0 24px; }
+.sort-menu .sm-pair button { flex: 1; text-align: center; padding: 9px 8px; border-radius: 6px; }
+.sort-menu .sm-pair button.on::before { content: none; }
+.sort-menu .sm-pair button.on { color: var(--primary); font-weight: 500; text-decoration: underline;
+  text-decoration-thickness: 2px; text-underline-offset: 5px; }
+.sort-menu .sm-sep { width: 1px; height: 20px; background: var(--outline-v); flex: none; }
 .group-head { grid-column: 1 / -1; font-size: 18px; font-weight: 500; margin: 18px 0 2px; padding-bottom: 6px;
   border-bottom: 1px solid var(--outline-v); color: var(--on-surface); }
 .group-head:first-child { margin-top: 0; }
