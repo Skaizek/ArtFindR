@@ -411,7 +411,18 @@
   <div id="errList" class="err-list"></div>
   <div class="sheet-actions"><button class="btn tonal" id="errRetry">Try them all again</button></div>
 </dialog>
-<dialog class="lightbox" id="lightbox" onclick="this.close()"><img id="lbImg" alt=""></dialog>
+<dialog class="lightbox" id="lightbox" onclick="if (!event.target.closest('#lbBar')) this.close()">
+  <img id="lbImg" alt="">
+  <div class="lb-bar" id="lbBar" hidden>
+    <button type="button" class="btn filled" id="lbFull"><span>Load full resolution</span><span class="lb-prog" id="lbProg" hidden><span class="spinner"></span><span id="lbPct"></span></span></button>
+    <span class="lb-msg" id="lbMsg" hidden></span>
+    <div class="lb-acts" id="lbActs" hidden>
+      <span class="lb-size" id="lbSize"></span>
+      <button type="button" class="btn tonal" id="lbCopy"><i data-i="copy"></i>Copy to clipboard</button>
+      <button type="button" class="btn tonal" id="lbSave"><i data-i="download"></i><span id="lbSaveLabel">Download</span></button>
+    </div>
+  </div>
+</dialog>
 <div id="snackbar" role="status" popover="manual"></div>
 <script src="/static/app.js"></script>
 </body>

@@ -296,6 +296,7 @@ int main(int argc, char* argv[])
 	}
 	const fs::path In = ArgPath(argv[1]), Out = ArgPath(argv[2]);
 	bool WantLayers = false, WantPreview = false;
+	long Only = -1;                    // --only N: just this layer (the viewer's full-size layer)
 	std::uint32_t Max = 1600, LayerMax = 1600;
 	for( int i = 3; i < argc; i++ )
 	{
@@ -303,6 +304,7 @@ int main(int argc, char* argv[])
 		else if( !std::strcmp(argv[i], "--preview") ) WantPreview = true;
 		else if( !std::strcmp(argv[i], "--max") && i + 1 < argc ) Max = std::max(64, std::atoi(argv[++i]));
 		else if( !std::strcmp(argv[i], "--layer-max") && i + 1 < argc ) LayerMax = std::max(64, std::atoi(argv[++i]));
+		else if( !std::strcmp(argv[i], "--only") && i + 1 < argc ) { Only = std::atol(argv[++i]); WantLayers = true; }
 	}
 	std::error_code ec;
 	const auto FileSize = fs::file_size(In, ec);
@@ -361,6 +363,7 @@ int main(int argc, char* argv[])
 		for( std::size_t i = 0; i < Order.size(); i++ )
 		{
 			const Layer& L = Layers[Order[i]];
+			if( Only >= 0 && long(i) != Only ) continue;
 			if( L.pixels.size() <= 4 || !L.has_bounds ) continue; // nothing painted (SAI stores 4 zero bytes)
 			std::string Err;
 			auto Img = DecodeLayer(L, Err);

@@ -459,11 +459,12 @@ int main(int argc, char* argv[])
 {
 	if( argc < 3 )
 	{
-		std::puts("usage: sai-layers <file.sai> <outdir> [--layers] [--no-composite] [--max <px>] [--layer-max <px>]");
+		std::puts("usage: sai-layers <file.sai> <outdir> [--layers] [--no-composite] [--max <px>] [--layer-max <px>] [--only <n>]");
 		return 2;
 	}
 	const fs::path In = ArgPath(argv[1]), OutDir = ArgPath(argv[2]);
 	bool WantLayers = false, WantComposite = true;
+	long Only = -1;                    // --only N: just this layer, nothing else decoded (the viewer's full-size layer)
 	std::uint32_t Max = 2048, LayerMax = 1024;
 	for( int i = 3; i < argc; i++ )
 	{
@@ -471,6 +472,7 @@ int main(int argc, char* argv[])
 		else if( !std::strcmp(argv[i], "--no-composite") ) WantComposite = false;
 		else if( !std::strcmp(argv[i], "--layer-max") && i + 1 < argc ) LayerMax = std::max(64, std::atoi(argv[++i]));
 		else if( !std::strcmp(argv[i], "--max") && i + 1 < argc ) Max = std::max(64, std::atoi(argv[++i]));
+		else if( !std::strcmp(argv[i], "--only") && i + 1 < argc ) { Only = std::atol(argv[++i]); WantLayers = true; WantComposite = false; }
 	}
 	// experiments (not used by the app): how clipping takes the base's opacity, folders isolated or not
 	const bool ClipWithBaseOpacity = std::getenv("SAI_CLIP_BASE_OPACITY") != nullptr;
@@ -618,9 +620,10 @@ int main(int argc, char* argv[])
 		}
 		else if( Type == sai::LayerType::Layer )
 		{
-			std::vector<std::byte> Data(F.GetSize() > F.Tell() ? F.GetSize() - F.Tell() : 0);
-			Data.resize(F.Read(std::span(Data)));
-			L.pixels = ReadRaster(H, Data);
+			const bool Skip = Only >= 0 && long(Layers.size()) != Only;
+			std::vector<std::byte> Data(Skip ? 0 : (F.GetSize() > F.Tell() ? F.GetSize() - F.Tell() : 0));
+			if( !Skip ) Data.resize(F.Read(std::span(Data)));
+			L.pixels = Skip ? nullptr : ReadRaster(H, Data);
 			L.raster = L.pixels != nullptr;
 			if( L.raster && WantLayers )
 				WriteLayer(L, OutDir, Layers.size(), LayerMax);

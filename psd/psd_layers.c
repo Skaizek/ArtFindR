@@ -176,17 +176,19 @@ static void unload_layer(psd_document_t *doc, int32_t i) {
 /* ---------------------------------------------------------------- main */
 int main(int argc, char **argv) {
     if (argc < 3) {
-        fprintf(stderr, "usage: psd-layers <file.psd> <outdir> [--preview] [--layers] [--max N] [--layer-max N]\n");
+        fprintf(stderr, "usage: psd-layers <file.psd> <outdir> [--preview] [--layers] [--max N] [--layer-max N] [--only N]\n");
         return 2;
     }
     const char *path = argv[1], *outdir = argv[2];
     int want_preview = 0, want_layers = 0;
+    long only = -1;                                    /* --only N: just this layer (the viewer's full-size layer) */
     uint32_t maxside = 1800, layer_max = 1800;
     for (int a = 3; a < argc; a++) {
         if (!strcmp(argv[a], "--preview")) want_preview = 1;
         else if (!strcmp(argv[a], "--layers")) want_layers = 1;
         else if (!strcmp(argv[a], "--max") && a + 1 < argc) maxside = (uint32_t)atoi(argv[++a]);
         else if (!strcmp(argv[a], "--layer-max") && a + 1 < argc) layer_max = (uint32_t)atoi(argv[++a]);
+        else if (!strcmp(argv[a], "--only") && a + 1 < argc) { only = atol(argv[++a]); want_layers = 1; }
     }
 
     FILE *f = fopen(path, "rb");                     /* read-only */
@@ -286,6 +288,7 @@ int main(int argc, char **argv) {
                 type == PSD_LAYER_TYPE_VIDEO || type == PSD_LAYER_TYPE_EMPTY)
                 continue;
             if (r <= l || b <= t) continue;
+            if (only >= 0 && i != only) continue;      /* folders above are still walked, for the names */
 
             if (!load_layer(doc, f, i)) { unload_layer(doc, i); failed++; continue; }
             size_t need = 0;

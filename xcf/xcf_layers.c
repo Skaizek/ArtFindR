@@ -377,8 +377,11 @@ int main(int argc, char **argv) {
     }
     const char *outdir = argv[2];
     uint32_t layer_max = 1800;
-    for (int a = 3; a < argc; a++)
+    long only = -1;                                    /* --only N: just this layer (the viewer's full-size layer) */
+    for (int a = 3; a < argc; a++) {
         if (!strcmp(argv[a], "--layer-max") && a + 1 < argc) layer_max = (uint32_t)atoi(argv[++a]);
+        else if (!strcmp(argv[a], "--only") && a + 1 < argc) only = atol(argv[++a]);
+    }
     /* every layer is always written: there is no merged picture in an XCF to fall back on */
 
     F = fopen(argv[1], "rb");                         /* read-only */
@@ -480,6 +483,7 @@ int main(int argc, char **argv) {
             continue;
         }
         if (!L->w || !L->h) continue;
+        if (only >= 0 && (long)i != only) continue;
         uint8_t *rgba = read_pixels(L->hptr, L->w, L->h, L->type);
         if (!rgba) { failed++; continue; }
         if (L->mptr && L->apply_mask) {                             /* what you see: the layer through its mask */

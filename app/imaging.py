@@ -801,6 +801,85 @@ def open_drawing(path: Path):
     return [_whole(img, *img.size)]
 
 
+# ---------------------------------------------------------------- one layer at full size (the layer viewer)
+FULL_LAYER_MAX = 16384
+
+
+class FolderLayer(ValueError):
+    """The picked "layer" is a folder (all its layers together): not available at full size."""
+
+
+def full_layer(path: Path, index: int) -> Image.Image:
+    """One layer of a layered file at its real size (RGBA, cropped to what's painted, up to FULL_LAYER_MAX).
+    Read on demand for the viewer: nothing stored for search (previews, picture search, characters) changes.
+    Raises FolderLayer for folders and ValueError when the layer can't be read."""
+    import json
+    import os
+    import subprocess
+    import tempfile
+    ext = path.suffix.lower()
+
+    def from_manifest(man: dict, folder: Path) -> Image.Image:
+        for e in man.get("layers", []):
+            if int(e.get("index", -1)) != index:
+                continue
+            if e.get("kind") == "group":
+                raise FolderLayer("folders (all their layers together) can't be loaded at full size")
+            if not e.get("file"):
+                break
+            im = Image.open(folder / e["file"])
+            im.load()
+            return im.convert("RGBA")
+        raise ValueError("this layer is no longer in the file (it may have changed since it was read)")
+
+    def run_tool(tool: Path, args: list[str]) -> Image.Image:
+        if not tool.exists():
+            raise ValueError(f"{tool.name} is not installed")
+        with tempfile.TemporaryDirectory() as tmp:
+            r = subprocess.run([str(tool), str(path), tmp, *args], capture_output=True, timeout=1800, cwd=tmp, **NO_WINDOW)
+            man_p = Path(tmp) / "manifest.json"
+            if r.returncode != 0 or not man_p.exists():
+                raise ValueError((r.stderr or r.stdout or b"").decode(errors="replace").strip()[-200:] or "could not read the file")
+            return from_manifest(json.loads(man_p.read_text(encoding="utf-8", errors="replace")), Path(tmp))
+
+    big = ["--only", str(index), "--layer-max", str(FULL_LAYER_MAX)]
+    if ext in (".psd", ".psb"):
+        tool = _psd_tool()
+        if tool is not None:
+            try:
+                return run_tool(tool, big)
+            except FolderLayer:
+                raise
+            except Exception as e:  # noqa: BLE001
+                log.info("psd-layers could not give layer %s of %s (%s): trying psd-tools", index, path, e)
+        from psd_tools import PSDImage
+        with open(path, "rb") as fh:
+            psd = PSDImage.open(fh)
+            for idx, layer in enumerate(psd.descendants()):
+                if idx != index:
+                    continue
+                img = layer.composite() if layer.is_group() else layer.topil()
+                if img is None:
+                    break
+                img = img.convert("RGBA")
+                box = img.getchannel("A").getbbox()
+                if not box:
+                    break
+                return img.crop(box)
+        raise ValueError("this layer has no pixels")
+    if ext in (".sai", ".sai2"):
+        name = "sai2-layers" if ext == ".sai2" else "sai-layers"
+        return run_tool(_exe(_sai_tools() / name), big)
+    if ext == ".xcf":
+        return run_tool(_exe(Path(os.getenv("XCF_TOOL", "/opt/xcf/xcf-layers"))), big)
+    if ext == ".clip":
+        from . import clipreader
+        for _name, _idx, img, *_rest in clipreader.read_layers(path, FULL_LAYER_MAX, only=index):
+            return img.convert("RGBA")
+        raise ValueError("this layer could not be read at full size")
+    raise ValueError("this file has no separate layers")
+
+
 def load_query_image(data: bytes) -> Image.Image:
     img = Image.open(io.BytesIO(data))
     img = ImageOps.exif_transpose(img)

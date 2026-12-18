@@ -196,9 +196,21 @@ main { margin: var(--top) 16px 16px var(--drawer); min-height: calc(100vh - var(
 #snackbar { display: flex; align-items: center; gap: 16px; pointer-events: none; }
 #snackbar.show { pointer-events: auto; }
 #snackbar button { background: none; border: 0; color: var(--inverse-primary); font-weight: 500; cursor: pointer; padding: 6px 8px; border-radius: 4px; white-space: nowrap; }
-dialog.lightbox { border: 0; padding: 0; background: transparent; max-width: 92vw; max-height: 92vh; }
+dialog.lightbox { border: 0; padding: 0; background: transparent; max-width: 94vw; max-height: 96vh; overflow: visible; }
+dialog.lightbox[open] { display: flex; flex-direction: column; align-items: center; gap: 12px; }
 dialog.lightbox::backdrop { background: rgba(0,0,0,.85); }
-dialog.lightbox img { max-width: 92vw; max-height: 92vh; display: block; border-radius: 8px; background: #fff; }
+/* shown at its own size; only scaled down when it's bigger than the window (never up) */
+dialog.lightbox img { max-width: 94vw; max-height: 92vh; width: auto; height: auto; display: block; border-radius: 8px; background: #fff; }
+dialog.lightbox:has(.lb-bar:not([hidden])) img { max-height: calc(96vh - 76px); }
+.lb-bar { display: flex; align-items: center; justify-content: center; gap: 10px; flex-wrap: wrap; color: #fff; }
+.lb-bar[hidden], .lb-bar [hidden] { display: none !important; }
+#lbFull { gap: 10px; }
+.lb-prog { display: inline-flex; align-items: center; gap: 6px; font-variant-numeric: tabular-nums; min-width: 18px; }
+.lb-prog .spinner { width: 16px; height: 16px; border-width: 2px; border-color: currentColor; border-right-color: transparent; }
+.lb-msg { font-size: 13px; color: #ffb4ab; max-width: 60ch; text-align: center; }
+.lb-acts { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; justify-content: center; }
+.lb-size { font-size: 13px; color: rgba(255,255,255,.75); margin-right: 6px; }
+.lb-acts .btn i { width: 18px; height: 18px; }
 
 /* character confirmation */
 .verdict { position: absolute; right: 8px; bottom: 8px; display: flex; gap: 6px; z-index: 2; }

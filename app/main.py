@@ -4,6 +4,7 @@ from __future__ import annotations
 import logging
 import mimetypes
 import os
+import threading
 import time
 from pathlib import Path
 
@@ -321,6 +322,63 @@ def thumb(item_id: int) -> FileResponse:
 @app.get("/api/preview/{item_id}")
 def preview(item_id: int) -> FileResponse:
     return _cache_file(indexer.preview_path(item_id), "image/jpeg")
+
+
+# ---------------------------------------------------------------- one layer at full size (layer viewer)
+_full_locks: dict[int, threading.Lock] = {}
+FULL_CACHE_BYTES = int(os.getenv("FULL_LAYER_CACHE_MB", "1000")) * 1024 * 1024
+
+
+def _trim_full_cache(folder: Path, keep: Path) -> None:
+    """Full-size layers are kept for re-opening, up to FULL_LAYER_CACHE_MB; the oldest go first."""
+    files = sorted((p for p in folder.glob("*.png")), key=lambda p: p.stat().st_mtime, reverse=True)
+    total = 0
+    for p in files:
+        try:
+            total += p.stat().st_size
+            if p != keep and total > FULL_CACHE_BYTES:
+                p.unlink()
+        except OSError:
+            pass
+
+
+@app.get("/api/layer/{item_id}/full")
+def layer_full(item_id: int) -> FileResponse:
+    """A layer at its real size, read from the drawing on demand (PNG with transparency). The previews used for
+    searching and for characters are not touched."""
+    from . import imaging
+    from PIL import Image
+    r = db.one("""SELECT i.layer_index, i.layer_name, f.path, f.mtime, f.size FROM items i JOIN files f ON f.id=i.file_id
+                  WHERE i.id=?""", (item_id,))
+    if not r or r["layer_name"] is None or r["layer_index"] is None:
+        raise HTTPException(404, "not a layer")
+    folder = settings.cache_dir / "full_layers"
+    folder.mkdir(parents=True, exist_ok=True)
+    out = folder / f"{item_id}_{int(r['mtime'])}_{r['size']}.png"
+    with _full_locks.setdefault(item_id, threading.Lock()):
+        if not out.exists():
+            for old in folder.glob(f"{item_id}_*.png"):     # an older version of this file
+                old.unlink(missing_ok=True)
+            t0 = time.time()
+            try:
+                img = imaging.full_layer(Path(r["path"]), int(r["layer_index"]))
+            except imaging.FolderLayer as e:
+                raise HTTPException(409, str(e)[:1].upper() + str(e)[1:])
+            except Exception as e:  # noqa: BLE001
+                log.info("full-size layer %s of %s failed: %s", item_id, r["path"], e)
+                raise HTTPException(422, f"Couldn't read this layer at full size: {e}")
+            tmp = out.with_suffix(".tmp")
+            img.save(tmp, "PNG", compress_level=1)
+            os.replace(tmp, out)
+            log.info("full-size layer %r of %s: %dx%d in %.1fs", r["layer_name"], Path(r["path"]).name, img.width,
+                     img.height, time.time() - t0)
+            del img
+            _trim_full_cache(folder, out)
+    with Image.open(out) as im:
+        w, h = im.size
+    return FileResponse(out, media_type="image/png",
+                        headers={"Cache-Control": "no-cache", "X-Layer-Size": f"{w}x{h}",
+                                 "Access-Control-Expose-Headers": "X-Layer-Size"})
 
 
 # ---------------------------------------------------------------- excluded folders

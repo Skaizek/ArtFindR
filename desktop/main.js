@@ -6,7 +6,7 @@
 //                                                writes its cache to %LOCALAPPDATA%\ArtFindR\cache
 "use strict";
 
-const { app, BrowserWindow, Menu, dialog, ipcMain, shell } = require("electron");
+const { app, BrowserWindow, Menu, clipboard, dialog, ipcMain, nativeImage, shell } = require("electron");
 const { spawn, execFileSync } = require("child_process");
 const crypto = require("crypto");
 const fs = require("fs");
@@ -293,6 +293,35 @@ ipcMain.handle("pick-folders", async (e) => {
     properties: ["openDirectory", "multiSelections", "dontAddToRecent"],
   });
   return r.canceled ? [] : r.filePaths;
+});
+// a full-size layer from the viewer: "Save…" asks where (a PNG), "Copy" puts it on the Windows clipboard
+const MAX_PICTURE_BYTES = 1024 * 1024 * 1024;
+function pictureBytes(bytes) {
+  if (!(bytes instanceof Uint8Array) || !bytes.length || bytes.length > MAX_PICTURE_BYTES) return null;
+  // only PNG pictures: the page can't use this to write other kinds of files
+  const png = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
+  return png.every((b, i) => bytes[i] === b) ? Buffer.from(bytes) : null;
+}
+ipcMain.handle("save-picture", async (e, name, bytes) => {
+  const buf = pictureBytes(bytes);
+  if (!buf) return "Not a picture";
+  const safe = String(name || "layer.png").replace(/[\\/:*?"<>|]+/g, " ").replace(/\s+/g, " ").trim().slice(0, 150) || "layer";
+  const r = await dialog.showSaveDialog(BrowserWindow.fromWebContents(e.sender), {
+    title: "Save layer", defaultPath: path.join(app.getPath("downloads"), safe.toLowerCase().endsWith(".png") ? safe : safe + ".png"),
+    filters: [{ name: "PNG picture", extensions: ["png"] }],
+  });
+  if (r.canceled || !r.filePath) return "canceled";
+  const out = r.filePath.toLowerCase().endsWith(".png") ? r.filePath : r.filePath + ".png";
+  await fs.promises.writeFile(out, buf);
+  return "ok:" + out;
+});
+ipcMain.handle("copy-picture", (_e, bytes) => {
+  const buf = pictureBytes(bytes);
+  if (!buf) return "Not a picture";
+  const img = nativeImage.createFromBuffer(buf);
+  if (img.isEmpty()) return "Couldn't read the picture";
+  clipboard.writeImage(img);
+  return "ok";
 });
 ipcMain.handle("show-in-folder", (_e, p) => {
   if (typeof p !== "string" || !p) return;

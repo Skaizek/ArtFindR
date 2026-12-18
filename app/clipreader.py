@@ -90,9 +90,10 @@ def _rows(con, sql: str) -> list[dict]:
     return [dict(zip(cols, r)) for r in cur.fetchall()]
 
 
-def read_layers(path: Path, max_side: int) -> Iterator[tuple[str, int, Image.Image, int, int, int, int]]:
+def read_layers(path: Path, max_side: int, only: int | None = None) -> Iterator[tuple[str, int, Image.Image, int, int, int, int]]:
     """Yields (name with folders, index, picture RGBA scaled to max_side, painted width, painted height, x, y),
-    topmost first. Raises ValueError if the file can't be understood."""
+    topmost first. Raises ValueError if the file can't be understood. only: just that layer (nothing else is
+    decoded), for the viewer's full-size layer."""
     with open(path, "rb") as f:
         chunks, size = _chunks(f)
         sqli = [c for c in chunks if c[0] == b"SQLi"]
@@ -142,6 +143,8 @@ def read_layers(path: Path, max_side: int) -> Iterator[tuple[str, int, Image.Ima
         walk(root, [])
 
         for idx, (lid, folders) in enumerate(order):
+            if only is not None and idx != only:
+                continue
             L = layers[lid]
             mm = L.get("LayerRenderMipmap")
             try:

@@ -7,6 +7,8 @@ contextBridge.exposeInMainWorld("artfindr", {
   pickFolders: () => ipcRenderer.invoke("pick-folders"),          // Settings → Library → Add folders
   showInFolder: (p) => ipcRenderer.invoke("show-in-folder", String(p)),
   openFile: (p) => ipcRenderer.invoke("open-file", String(p)),     // drawings and folders only
+  savePicture: (name, bytes) => ipcRenderer.invoke("save-picture", String(name), bytes),   // a PNG, "Save as" window
+  copyPicture: (bytes) => ipcRenderer.invoke("copy-picture", bytes),                       // a PNG to the clipboard
   restartServer: () => ipcRenderer.invoke("restart-server"),
   openLog: () => ipcRenderer.invoke("open-log"),
   logTail: () => ipcRenderer.invoke("log-tail"),

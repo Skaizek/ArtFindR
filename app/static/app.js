@@ -76,7 +76,84 @@ function applyAI(on) {
   if ($("#setAI")) $("#setAI").checked = aiOn;
 }
 applyAI(aiOn);
-function lightbox(src) { $("#lbImg").src = src; $("#lightbox").showModal(); }
+// the picture viewer; for a layer also "Load full resolution" (read from the drawing on demand) + copy / download
+const lb = { layer: null, name: "", blob: null, url: null, ctl: null };
+function lightbox(src, layer = null, name = "") {
+  lb.ctl?.abort();
+  if (lb.url) URL.revokeObjectURL(lb.url);
+  Object.assign(lb, { layer, name, blob: null, url: null, ctl: null });
+  $("#lbImg").src = src;
+  $("#lbBar").hidden = !layer;
+  $("#lbFull").hidden = false; $("#lbFull").disabled = false; $("#lbProg").hidden = true;
+  $("#lbMsg").hidden = true; $("#lbActs").hidden = true;
+  $("#lbSaveLabel").textContent = window.artfindr?.desktop ? "Save…" : "Download";
+  $("#lightbox").showModal();
+}
+$("#lightbox").addEventListener("close", () => { lb.ctl?.abort(); });
+$("#lbFull").onclick = async () => {
+  const layer = lb.layer;
+  if (!layer) return;
+  const b = $("#lbFull");
+  b.disabled = true; $("#lbProg").hidden = false; $("#lbPct").textContent = ""; $("#lbMsg").hidden = true;
+  lb.ctl = new AbortController();
+  try {
+    const res = await fetch(`/api/layer/${layer}/full`, { signal: lb.ctl.signal });
+    if (!res.ok) {
+      let msg = `Error ${res.status}`;
+      try { msg = (await res.json()).detail || msg; } catch {}
+      throw new Error(msg);
+    }
+    // the drawing has been read: now the picture travels to the browser, in %
+    const total = +res.headers.get("Content-Length") || 0;
+    const reader = res.body.getReader(), parts = [];
+    let got = 0;
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      parts.push(value); got += value.length;
+      if (total) $("#lbPct").textContent = `${Math.min(100, Math.round((got / total) * 100))}%`;
+    }
+    if (layer !== lb.layer) return;
+    lb.blob = new Blob(parts, { type: "image/png" });
+    lb.url = URL.createObjectURL(lb.blob);
+    const img = $("#lbImg");
+    await new Promise((ok, bad) => { img.onload = ok; img.onerror = () => bad(new Error("The browser couldn't show this picture")); img.src = lb.url; });
+    b.hidden = true;
+    const w = img.naturalWidth, h = img.naturalHeight;                // the real size of what was loaded
+    $("#lbSize").textContent = `${w.toLocaleString()} × ${h.toLocaleString()} px · ${fmtSize(lb.blob.size)}`;
+    $("#lbActs").hidden = false;
+  } catch (e) {
+    if (e.name === "AbortError") return;
+    b.disabled = false; $("#lbProg").hidden = true;
+    $("#lbMsg").textContent = e.message; $("#lbMsg").hidden = false;
+  }
+};
+function lbFileName() {
+  const base = (lb.name || "layer").replace(/[\\/:*?"<>|›]+/g, " ").replace(/\s+/g, " ").trim().slice(0, 140);
+  return (base || "layer") + ".png";
+}
+$("#lbSave").onclick = async () => {
+  if (!lb.blob) return;
+  if (window.artfindr?.savePicture) {                     // desktop app: Windows' own "Save as" window
+    const r = await window.artfindr.savePicture(lbFileName(), new Uint8Array(await lb.blob.arrayBuffer()));
+    if (r?.startsWith("ok:")) snack("Saved: " + r.slice(3)); else if (r !== "canceled") snack(r || "Couldn't save");
+    return;
+  }
+  const a = document.createElement("a");
+  a.href = lb.url; a.download = lbFileName();
+  $("#lbBar").appendChild(a); a.click(); a.remove();          // inside the bar: a click there doesn't close the viewer
+};
+$("#lbCopy").onclick = async () => {
+  if (!lb.blob) return;
+  if (window.artfindr?.copyPicture) {
+    const r = await window.artfindr.copyPicture(new Uint8Array(await lb.blob.arrayBuffer()));
+    return snack(r === "ok" ? "Layer copied to the clipboard" : r);
+  }
+  if (!(navigator.clipboard?.write && window.ClipboardItem && window.isSecureContext))
+    return snack("Browsers only allow copying pictures on https:// or on this computer. Use Download instead.");
+  try { await navigator.clipboard.write([new ClipboardItem({ "image/png": lb.blob })]); snack("Layer copied to the clipboard"); }
+  catch (e) { snack("Couldn't copy: " + e.message); }
+};
 async function copy(text, msg = "Path copied to clipboard") {
   // The clipboard API only works on https:// or localhost; ArtFindR usually runs on plain http:// in the home
   // network, so copy the old way. The helper text box goes inside the open window (drawing details is a modal
@@ -569,7 +646,7 @@ async function openDetail(id, hit) {
     ${found ? (() => {
       const hits = found.layer_hits?.length ? found.layer_hits : [{ item_id: found.matched_layer_item, name: found.matched_layer }];
       return `<div class="vi-sec found-layer"><div class="lbl">Found in layer${hits.length > 1 ? "s" : ""}</div>
-        ${hits.map((h, k) => `<div class="fl-row"><img src="/api/thumb/${h.item_id}?v=${d.v}" alt="" data-full="/api/preview/${h.item_id}?v=${d.v}" title="Click to see the layer">
+        ${hits.map((h, k) => `<div class="fl-row"><img src="/api/thumb/${h.item_id}?v=${d.v}" alt="" data-full="/api/preview/${h.item_id}?v=${d.v}" data-layer="${h.item_id}" data-lname="${esc(d.name.replace(/\.[^.]+$/, "") + " - " + h.name)}" title="Click to see the layer">
           <div><div class="fl-name">${ic("layers")}${esc(h.name)}</div><div class="muted">${k === 0 ? "Best match" : "Also contains it"}${h.inliers ? ` · ${h.inliers} matching points` : ""}</div></div></div>`).join("")}
         <div class="muted fl-hint">Open the file and look for ${hits.length > 1 ? "these layers" : "this layer"}. Click a picture to see the whole layer.</div></div>`;
     })() : ""}
@@ -600,11 +677,11 @@ async function openDetail(id, hit) {
         <button class="btn filled" type="submit">${ic("check")}Save</button></div>
     </form>
     ${d.layer_count ? `<details class="vi-sec layer-list"><summary class="muted">${ic("layers")} ${d.layer_count} layer${d.layer_count > 1 ? "s" : ""} indexed for picture search · show</summary>
-      <div class="lgrid">${d.layers.map((l) => `<figure><img loading="lazy" src="/api/thumb/${l.item_id}?v=${d.v}" alt="" data-full="/api/preview/${l.item_id}?v=${d.v}" title="Click to see the layer"><figcaption title="${esc(l.name)}">${esc(l.name)}</figcaption></figure>`).join("")}</div></details>` : ""}
+      <div class="lgrid">${d.layers.map((l) => `<figure><img loading="lazy" src="/api/thumb/${l.item_id}?v=${d.v}" alt="" data-full="/api/preview/${l.item_id}?v=${d.v}" data-layer="${l.item_id}" data-lname="${esc(d.name.replace(/\.[^.]+$/, "") + " - " + l.name)}" title="Click to see the layer"><figcaption title="${esc(l.name)}">${esc(l.name)}</figcaption></figure>`).join("")}</div></details>` : ""}
     <div class="vi-sec muted">Modified ${new Date(d.mtime * 1000).toLocaleString()}${d.caption_model ? ` · described by ${esc(d.caption_model)}` : ""}</div>`;
   $("#dInfo").querySelectorAll("[data-copy]").forEach((b) => (b.onclick = () => copy(b.dataset.copy)));
   wireDesktopButtons($("#dInfo"));
-  $("#dInfo").querySelectorAll(".found-layer img, .layer-list img").forEach((im) => (im.onclick = () => lightbox(im.dataset.full)));
+  $("#dInfo").querySelectorAll(".found-layer img, .layer-list img").forEach((im) => (im.onclick = () => lightbox(im.dataset.full, im.dataset.layer || null, im.dataset.lname || "")));
   const useRef = async (name) => {
     try {
       const r = await api(`/api/item/${id}/reference`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name }) });
