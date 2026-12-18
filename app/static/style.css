@@ -618,8 +618,8 @@ input[data-models] { padding-right: 30px !important; cursor: pointer;
 .results-head .sort-wrap { display: flex; align-items: center; gap: 4px; }
 .menu-anchor { position: relative; }
 #groupBtn.on { color: var(--primary); background: color-mix(in srgb, var(--primary) 12%, transparent); }
-.sort-menu .sm-pair { display: flex; align-items: center; padding: 0 12px 0 24px; }
-.sort-menu .sm-pair button { flex: 1; text-align: center; padding: 9px 8px; border-radius: 6px; }
+.sort-menu .sm-pair { display: flex; align-items: center; gap: 4px; padding: 0 12px 0 28px; }
+.sort-menu .sm-pair button { flex: none; text-align: left; padding: 9px 8px; border-radius: 6px; }   /* text starts where "Off" does */
 .sort-menu .sm-pair button.on::before { content: none; }
 .sort-menu .sm-pair button.on { color: var(--primary); font-weight: 500; text-decoration: underline;
   text-decoration-thickness: 2px; text-underline-offset: 5px; }
